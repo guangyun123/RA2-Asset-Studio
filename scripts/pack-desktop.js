@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 便携版打包脚本（不依赖 electron-builder）
  *
  * 产物：release/RA2-Asset-Studio/
@@ -101,9 +101,9 @@ if (fs.existsSync(path.join(ROOT, 'LICENSE'))) {
 【其他信息】
   1. 桌面版自带本地服务（随机空闲端口），无需联网。
   2. 首次启动若提示安全警告，选择"更多信息 → 仍要运行"。
-  3. 素材样本默认从以下位置读取：
-     - 程序目录下 resources/app/test/fixtures（内置样本）
-     - D:\\xlzj\\Mental Omega   3（本机游戏目录，若存在）
+  3. 素材样本从哪里读：
+     - 第一次打开时，请到「设置 → 素材目录」填你自己的红警2 / Mental Omega 游戏目录
+     - 本安装包不自带任何游戏素材（版权原因）
   4. 如需 MCP 服务（让 AI 创作素材），请使用源码目录：node dist/src/cli.js mcp
 
 目录说明：
@@ -122,11 +122,8 @@ start "" "electron.exe"
 `;
   fs.writeFileSync(path.join(OUT, '启动桌面版.cmd'), launcher, 'utf8');
 
-  // 可选：复制测试样本（小文件），方便开箱即用
-  const fixtures = path.join(ROOT, 'test', 'fixtures');
-  if (fs.existsSync(fixtures)) {
-    copyDir(fixtures, path.join(APP_DIR, 'test', 'fixtures'));
-  }
+  // 注意：不复制 test/fixtures —— 那里是《红色警戒2》的原版素材（EA/Westwood 版权），
+  // 不应随安装包公开分发。用户首次打开请在「设置 → 素材目录」里指向自己的游戏目录。
 
   const size = sizeOf(OUT);
   console.log(`\n打包完成: ${OUT}`);
