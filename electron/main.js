@@ -15,6 +15,7 @@ if (typeof electronRaw === 'string' || !electronRaw || typeof electronRaw.app ==
 }
 const { app, BrowserWindow, shell, Menu, dialog, ipcMain } = electronRaw;
 const path = require('node:path');
+const fs = require('node:fs');
 
 let mainWindow = null;
 let backendPort = 0;
@@ -94,18 +95,40 @@ function buildMenu() {
       submenu: [
         {
           label: '关于',
-          click: () =>
-            dialog.showMessageBox(mainWindow, {
-              type: 'info',
-              title: '关于',
-              message: '红警2素材工坊 RA2 Asset Studio',
-              detail:
-                '制作人：GuangYun\n' +
-                '版本：0.2.0\n\n' +
-                'SHP / VXL / HVA / VPL / PAL / MIX 素材制作平台\n' +
-                '格式与算法基于 REA 逆向 + 真实游戏文件验证\n' +
-                'Web UI + MCP(stdio/HTTP) 双形态',
-            }),
+          click: () => {
+            // 版本从 package.json 读，避免硬编码过期
+            let ver = '0.2.0';
+            try {
+              ver = JSON.parse(fs.readFileSync(require('node:path').join(__dirname, '..', 'package.json'), 'utf8')).version || ver;
+            } catch (_) { /* 忽略 */ }
+            const repoUrl = 'https://github.com/guangyun123/RA2-Asset-Studio';
+            dialog
+              .showMessageBox(mainWindow, {
+                type: 'info',
+                title: '关于 红警2素材工坊',
+                message: '红警2素材工坊 RA2 Asset Studio',
+                detail:
+                  '版本：' + ver + '\n' +
+                  '制作人：GuangYun\n' +
+                  '许可证：MIT\n\n' +
+                  'SHP / VXL / HVA / VPL / PAL / MIX / TMP\n' +
+                  '素材制作平台（10 个面板）\n\n' +
+                  'Web UI + MCP(stdio/HTTP) 双形态\n' +
+                  '内置 AI 助手：多模态看图 · 会话持久化 · 工具调用\n\n' +
+                  '开源仓库（欢迎 Fork，不接受 PR）：\n' +
+                  repoUrl + '\n\n' +
+                  '格式知识参考了 OS SHP Builder / VXLSE III / HVA Builder\n' +
+                  '等第三方开源工具（它们的文件与源码均不在本仓库内）。\n' +
+                  '游戏素材版权属于 EA / Westwood。',
+                buttons: ['打开开源仓库', '关闭'],
+                defaultId: 1,
+                cancelId: 1,
+                noLink: true,
+              })
+              .then((r) => {
+                if (r.response === 0) shell.openExternal(repoUrl);
+              });
+          },
         },
       ],
     },

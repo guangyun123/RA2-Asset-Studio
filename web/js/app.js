@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    app.js — 启动引导 / 标签页路由 / 模块懒初始化 / 全局错误兜底
    ========================================================================= */
 (function (RA2) {
@@ -218,7 +218,10 @@
     } catch (e) {
       /* 忽略 */
     }
-    const btn = document.getElementById('btn-advanced');
+    const aboutBtn = document.getElementById('btn-about');
+  if (aboutBtn) aboutBtn.addEventListener('click', showAbout);
+
+  const btn = document.getElementById('btn-advanced');
     const apply = function () {
       document.querySelectorAll('[data-advanced]').forEach(function (el) {
         el.classList.toggle('advanced-hidden', !on);
@@ -343,4 +346,52 @@
   window.addEventListener('wheel', function (e) {
     if (e.ctrlKey || e.metaKey) e.preventDefault();
   }, { passive: false });
+
+
+  /** 关于对话框（含开源仓库地址） */
+  function showAbout() {
+    const REPO = 'https://github.com/guangyun123/RA2-Asset-Studio';
+    const overlay = U.h('div', { class: 'modal-overlay' });
+    const box = U.h('div', { class: 'modal-box', style: 'max-width:520px' });
+
+    box.appendChild(U.h('div', { class: 'modal-title', text: '关于 红警2素材工坊' }));
+
+    const body = U.h('div', { style: 'font-size:13px;line-height:1.75;color:#c9d1d9' });
+    body.innerHTML =
+      '<div style="margin-bottom:10px">' +
+      '  <b style="font-size:15px;color:#fff">RA2 Asset Studio</b>' +
+      '  <span style="color:#8b949e;margin-left:8px" id="about-ver">v' + (RA2.state.version || '0.2.0') + '</span>' +
+      '</div>' +
+      '<div style="margin-bottom:10px">' +
+      '  制作人：<b>GuangYun</b><br>' +
+      '  许可证：<b>MIT</b>（代码可自由使用、修改、分发，保留版权声明即可）' +
+      '</div>' +
+      '<div style="margin-bottom:10px;padding:8px 10px;background:rgba(88,166,255,.08);border-radius:6px">' +
+      '  <div style="margin-bottom:4px"><b>开源仓库</b>（欢迎 Fork）</div>' +
+      '  <a href="' + REPO + '" target="_blank" rel="noopener" style="color:#58a6ff;word-break:break-all">' + REPO + '</a>' +
+      '</div>' +
+      '<div style="font-size:11.5px;color:#8b949e;line-height:1.6">' +
+      '  游戏素材版权属于 EA / Westwood。<br>' +
+      '  格式知识参考了 OS SHP Builder / VXLSE III / HVA Builder 等第三方开源工具，<br>' +
+      '  它们的文件与源码<span style="color:#f0883e">均不在本仓库内</span>。' +
+      '</div>';
+
+    box.appendChild(body);
+    const btns = U.h('div', { class: 'modal-btns' });
+    const close = U.h('button', { class: 'btn primary', text: '关闭' });
+    btns.appendChild(close);
+    box.appendChild(btns);
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+
+    const onKey = function (e) { if (e.key === 'Escape') done(); };
+    const done = function () {
+      overlay.remove();
+      document.removeEventListener('keydown', onKey);
+    };
+    close.addEventListener('click', done);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) done(); });
+    document.addEventListener('keydown', onKey);
+  }
+
 })(window.RA2 = window.RA2 || {});
