@@ -130,7 +130,8 @@ CameosList
 - 建造栏图标 = **60×48**、调色板 **`cameo.pal`**；
 - 原版 `art.ini`：`Cameo=` 指向 SHP；
 - Ares / Phobos：额外支持 `CameoPCX=` 指向 **8 位 PCX**；
-- 本项目内置调色板：`SHP\SHPBuilder\Palettes\RA2\cameo.pal`（`SHP\SHPShellExt\Palettes\RA2\cameo.pal` 是同一份）。
+- 如需 cameo 调色板：从你自己的 **SHP Builder / SHPShellExt** 安装目录里取
+  `Palettes\RA2\cameo.pal`（这两个路径是本机工具目录，**不在本仓库**）。
 
 **实测 `cameo.pal` 特征**（768 字节，6 位分量）：
 

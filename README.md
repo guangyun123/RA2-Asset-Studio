@@ -190,7 +190,20 @@ npm test
 
 ## 参考工具（逆向来源）
 
-工作目录内保留了参考工具与源码：`SHP/SHPBuilder`（含 Delphi 源码）、`VXL/vxlse`、`VXL/HvaBuilder`（含源码）、`VXL/vcf`（含 Pascal 源码）、`VXL/vpl editor`、`XCC` 工具箱等。详见 `docs/FORMATS.md` 的逆向来源标注。
+逆向这些格式时参考了以下**第三方工具**。它们的源码、调色板、样例素材版权归各自作者所有，**均不在本仓库内**：
+
+| 工具 | 作者 / 许可 | 用途 |
+|---|---|---|
+| **OS SHP Builder** | Boll / MPL | SHP、TMP 格式的主要参考 |
+| **VXLSE III** | 社区开源 | VXL 格式 |
+| **HVA Builder** | 社区开源 | HVA 格式 |
+| **vcf VoxelViewer** | 社区开源 | 体素渲染 |
+| **VPL Editor** | 社区开源 | 光照格式 |
+| **XCC 工具箱** | Olaf van der Spek | MIX 格式 |
+
+**本仓库不含上述任何工具的文件或源码**，只在 `docs/FORMATS.md` 里标注了格式知识来自哪个文件（作为出处说明）。
+
+如果你要复现这些逆向工作，请自行下载上述工具。
 
 ## 制作人与许可证
 

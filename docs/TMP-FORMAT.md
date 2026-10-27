@@ -201,7 +201,7 @@ const back = encodeTileRgba(indices, 60, 30); // 从 60×30 索引图采回 900 
 
 ### 10.2 参考源码：结构方向对了一半
 
-`reference/shpbuilder-src/Tmp_File.pas`（OS SHP Builder 的 TMP 读写单元）给出了文件头 +
+`reference/shpbuilder-src/Tmp_File.pas`（**不在本仓库**，是 OS SHP Builder 的 TMP 读写单元）给出了文件头 +
 **偏移表** + 图块头的 Delphi 记录布局。但它只把图像数据当原始字节读入（不解码），
 所以只能确认「文件头之后是偏移表」「图块头约 52 字节」这些结构，菱形裁剪仍需从数据反推。
 

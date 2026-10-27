@@ -63,6 +63,9 @@
 | `test/fixtures/result.shp` | 1 | 19×14 | 1 | 原始像素 |
 
 ### 逆向来源
+- **说明**：以下 `reference/shpbuilder-src/*.pas` 是逆向时参考的 **OS SHP Builder 源码**（作者 **Boll**，Mozilla Public License）。
+  **这些文件不在本仓库**，仅列出文件名以说明格式知识的来源。
+
 - `reference/shpbuilder-src/Shp_File.pas`（THeader/THeader_Image 定义、Decode3/Encode3/get_run_length）
 - `reference/shpbuilder-src/Shp_Engine.pas`（LoadSHP/SaveSHP 流程，`F.Seek(offset, soFromBeginning)`）
 - `reference/shpbuilder-src/SHP_RA_File.pas`（RA1/TD 旧格式变体：`TSHPTDHeader` 带 NumImages/A/B/Width/Height/C+Offset）

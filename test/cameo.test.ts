@@ -21,6 +21,8 @@ import {
 const ROOT = join(__dirname, '..', '..');
 const FIX = join(ROOT, 'test', 'fixtures');
 const OUT = join(ROOT, 'test', 'output', 'cameo');
+// 注意：这个路径指向本机的 SHP Builder 安装目录（第三方软件），
+// 仓库里不含它。找不到时测试会自动跳过（见 hasSample 判断）。
 const CAMEO_PAL = join(ROOT, 'SHP', 'SHPBuilder', 'Palettes', 'RA2', 'cameo.pal');
 // 第三方工具箱里的真实单位肖像（76×60，索引色、不透明背景）
 const THIRD_PARTY = join(
