@@ -117,8 +117,7 @@ function buildMenu() {
                   '内置 AI 助手：多模态看图 · 会话持久化 · 工具调用\n\n' +
                   '开源仓库（欢迎 Fork，不接受 PR）：\n' +
                   repoUrl + '\n\n' +
-                  '格式知识参考了 OS SHP Builder / VXLSE III / HVA Builder\n' +
-                  '等第三方开源工具（它们的文件与源码均不在本仓库内）。\n' +
+                  '格式知识参考了 OS SHP Builder / VXLSE III / HVA Builder 等开源工具。\n' +
                   '游戏素材版权属于 EA / Westwood。',
                 buttons: ['打开开源仓库', '关闭'],
                 defaultId: 1,

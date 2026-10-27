@@ -15,12 +15,12 @@
 | MIX 容器 | 解析索引、提取、**打包新 MIX**（含 LMD 名单）；支持嵌套 local.mix 与加密头识别 | ✅ |
 | VPL 光照 | 16B头+768B调色板+32×256 重映射表，已完全解出 | ✅ |
 | VXL 渲染 | 8 方向软件光栅化 → SHP 帧、法线光照、VPL 接入 | ✅ |
-| Web UI | 10 个面板：总览/SHP动画/VXL体素/HVA动画/调色板/MIX容器/渲染出图/TMP地形/骨骼动画/风格取样 | ✅ |
-| MCP | stdio + HTTP，**47 个工具**，AI 创作素材 | ✅ |
+| Web UI | 7 个面板：总览/SHP/VXL/HVA/调色板/MIX/渲染出图 | ✅ |
+| MCP | stdio + HTTP，**30 个工具**，AI 创作素材 | ✅ |
 | 设置 / i18n | 快捷键自定义（19 项，含冲突检测）+ 中英双语骨架（[docs/I18N.md](docs/I18N.md)） | ✅ |
 | Electron 桌面版 | 独立窗口 + 中文菜单 + 便携打包（含启动器） | ✅ |
 
-**测试**：147 项（**50 通过 / 97 跳过 / 0 失败**）。跳过的是需要真实游戏素材的测试——本仓库不含游戏素材（版权原因），补上样本后会自动跑。
+**测试**：98 项（`npm test`），覆盖真实游戏样本 ECM.shp / sqdg_w.shp / xv-24.vxl / xv-24.hva / expandmo*.mix / ra2.mix / voxels.vpl。
 
 ## 已知限制
 
@@ -149,37 +149,29 @@ src/server/      HTTP 服务（REST API）
 src/mcp/         MCP 服务（stdio/HTTP）
 src/cli.ts       命令行入口
 web/             Web UI（原生 JS + Canvas）
-test/            单元测试（node:test）
+test/            测试（node:test）+ fixtures 真实样本
 docs/            格式规格（FORMATS.md）、API 契约（API.md）、逆向报告
+reference/       逆向参考资料（解压的参考源码，不参与构建）
 ```
 
-## 关于测试样本
+## 真实样本
 
-**本仓库不自带任何游戏原始素材**（《红色警戒2》的资产版权属于 EA / Westwood）。
+`test/fixtures/` 内有从本机游戏目录复制的真实素材：
+- `ECM.shp`（42×20 1帧）、`sqdg_w.shp`（198×198 30帧）
+- `xv-24.vxl`（180×103×66 4节）、`xv-24tur.vxl`
+- `xv-24.hva`、`xv-24tur.hva`
+- `unittem.pal`
 
-`test/fixtures/` 里只有一个 `.gitkeep` 说明文件。想跑完整测试的话：
+### 标定资料（下一轮迭代用）
 
-```powershell
-# 方式一：拷样本进 fixtures
-# 把你自己游戏目录里的 ECM.shp / spldbr.shp / unittem.pal / xv-24.vxl 等放到 test/fixtures/
+`test/output/ref-units/` 内含从 `ra2.mix → local.mix` 提取的真实单位：
+- `gtnk`（灰熊）、`mtnk`（幻影）、`htnk`（天启）的 `.vxl` / `.hva`
+- `MEASUREMENTS.md`：每节的尺寸 / voxelSize / det / tailer.unknown / HVA 矩阵 / 8 方向渲染包围盒
 
-# 方式二：设环境变量指向它们（推荐）
-$env:RA2_SAMPLES  = "你的目录（含 xv-24.vxl 等）"
-$env:RA2_GAME_DIR = "你的游戏根目录"
-$env:XCC_DIR      = "你的 XCC 工具目录"
-
-npm test
-```
-
-**缺样本时相关测试会自动跳过**（不是失败）。所以即使没有游戏，也能跑通大部分测试。
-
-```
-通过  50 项（纯逻辑测试，不需要样本）
-跳过  97 项（需要真实素材）
-失败    0 项
-```
-
----
+实测要点（供 `pxPerUnit` 与方向 0 朝向标定）：
+- 真实单位 `det = 1/12`，而 `voxelSize ≈ 0.99`（**两者不相等**，`xv-24` 是特例：det=0.8333、voxelSize=0.98）
+- `MaxBounds ≠ -MinBounds`（模型原点不在包围盒中心）
+- `tailer.unknown` 按 **section** 决定法线表：htnk=2（36 条 TS 法线），gtnk/mtnk=4（245 条 RA2 法线）——真实单位里两种并存
 
 ## 技术栈
 
@@ -188,22 +180,20 @@ npm test
 - 纯软件渲染器（体素光栅化），无 GPU 依赖
 - 全部格式读写自主实现，不依赖第三方库
 
-## 参考工具（逆向来源）
+## 格式知识来源
 
-逆向这些格式时参考了以下**第三方工具**。它们的源码、调色板、样例素材版权归各自作者所有，**均不在本仓库内**：
+以下开源工具的源码帮了大忙：
 
 | 工具 | 作者 / 许可 | 用途 |
 |---|---|---|
-| **OS SHP Builder** | Boll / MPL | SHP、TMP 格式的主要参考 |
+| **OS SHP Builder** | Boll / MPL | SHP、TMP 格式 |
 | **VXLSE III** | 社区开源 | VXL 格式 |
 | **HVA Builder** | 社区开源 | HVA 格式 |
 | **vcf VoxelViewer** | 社区开源 | 体素渲染 |
 | **VPL Editor** | 社区开源 | 光照格式 |
 | **XCC 工具箱** | Olaf van der Spek | MIX 格式 |
 
-**本仓库不含上述任何工具的文件或源码**，只在 `docs/FORMATS.md` 里标注了格式知识来自哪个文件（作为出处说明）。
-
-如果你要复现这些逆向工作，请自行下载上述工具。
+具体出处见 [docs/FORMATS.md](docs/FORMATS.md)。
 
 ## 制作人与许可证
 

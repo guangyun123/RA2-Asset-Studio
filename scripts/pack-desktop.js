@@ -125,6 +125,21 @@ start "" "electron.exe"
   // 注意：不复制 test/fixtures —— 那里是《红色警戒2》的原版素材（EA/Westwood 版权），
   // 不应随安装包公开分发。用户首次打开请在「设置 → 素材目录」里指向自己的游戏目录。
 
+  // 统一文件修改时间：Electron 官方包里的运行时文件是 1980-01-01（ZIP 纪元起点），
+  // 看着像"坏文件"，这里全改成打包时间（不影响运行）。
+  try {
+    const now = new Date();
+    const touchAll = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fp = path.join(dir, e.name);
+        if (e.isDirectory()) touchAll(fp);
+        else { try { fs.utimesSync(fp, now, now); } catch (_) { /* 忽略 */ } }
+      }
+    };
+    touchAll(OUT);
+    console.log('已统一文件时间戳（1980 → 当前时间）');
+  } catch (_) { /* 忽略 */ }
+
   const size = sizeOf(OUT);
   console.log(`\n打包完成: ${OUT}`);
   console.log(`总大小: ${(size / 1024 / 1024).toFixed(1)} MB`);

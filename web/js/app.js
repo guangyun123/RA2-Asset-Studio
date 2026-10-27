@@ -371,9 +371,8 @@
       '  <a href="' + REPO + '" target="_blank" rel="noopener" style="color:#58a6ff;word-break:break-all">' + REPO + '</a>' +
       '</div>' +
       '<div style="font-size:11.5px;color:#8b949e;line-height:1.6">' +
-      '  游戏素材版权属于 EA / Westwood。<br>' +
-      '  格式知识参考了 OS SHP Builder / VXLSE III / HVA Builder 等第三方开源工具，<br>' +
-      '  它们的文件与源码<span style="color:#f0883e">均不在本仓库内</span>。' +
+      '  格式知识参考了 OS SHP Builder / VXLSE III / HVA Builder 等开源工具。<br>' +
+      '  游戏素材版权属于 EA / Westwood。' +
       '</div>';
 
     box.appendChild(body);
