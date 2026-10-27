@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    pal-editor.js — 调色板编辑器
    256 色网格 · RGB 6bit 滑块 · 选中色预览 · 保存 /api/pal/save
    编辑即时同步到全局调色板（SHP / VXL 预览随之重绘）
@@ -22,6 +22,37 @@
 
   let D = null;
 
+
+  /** 新建调色板：选预置 → 生成 → 加载 */
+  async function newPalette() {
+    const preset = await U.formDialog('新建调色板', [
+      { key: 'preset', label: '预置', type: 'select', value: 'grayscale',
+        options: [
+          { value: 'grayscale', label: '灰阶（0→63 渐变）' },
+          { value: 'rainbow', label: '彩虹（色相环）' },
+          { value: 'ra2', label: 'RA2 经典色（16 常色 + 灰阶）' },
+          { value: 'blank', label: '空白（全黑）' },
+        ] },
+      { key: 'name', label: '文件名（留空 = out/new-palette.pal）', value: '' },
+    ]);
+    if (!preset) return;
+    const body = { preset: preset.preset };
+    if (preset.name && String(preset.name).trim()) {
+      const n = String(preset.name).trim();
+      body.path = /[\\/]/.test(n) ? n : ('out/' + (n.endsWith('.pal') ? n : n + '.pal'));
+    }
+    try {
+      const r = await api.postJson('/api/pal/new', body);
+      if (!r.ok) throw new Error(r.error || '创建失败');
+      U.log(D.log, '新建调色板：' + r.preset + ' → ' + r.outPath, 'ok');
+      U.toast('已创建 ' + r.outPath.split(/[\\/]/).pop(), 'ok');
+      await loadFile(r.outPath);  // 注意：函数名是 loadFile，不是 loadPal
+      if (typeof refreshBrowser === 'function') refreshBrowser();
+    } catch (e) {
+      U.toast('新建失败：' + e.message, 'error');
+    }
+  }
+
   function init() {
     if (S.inited) return;
     S.inited = true;
@@ -29,6 +60,7 @@
     D = {
       browserHost: U.el('pal-browser'),
       pathLabel: U.el('pal-path-label'),
+      newPal: U.el('pal-new'),
       reload: U.el('pal-reload'),
       save: U.el('pal-save'),
       grid: U.el('pal-grid'),
@@ -69,6 +101,8 @@
   }
 
   function bindControls() {
+    if (D.newPal) D.newPal.addEventListener('click', newPalette);
+
     if (D.reload) {
       D.reload.addEventListener('click', function () {
         if (!S.path) { U.toast('尚未载入调色板', 'warn'); return; }

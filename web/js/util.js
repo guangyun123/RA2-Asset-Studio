@@ -213,11 +213,24 @@
       fields.forEach(function (f) {
         const row = U.h('div', { class: 'modal-row' });
         row.appendChild(U.h('label', { text: f.label }));
-        const inp = U.h('input', {
-          type: f.type || 'text',
-          value: f.value != null ? String(f.value) : '',
-          placeholder: f.placeholder || '',
-        });
+        let inp;
+        if (f.type === 'select' && Array.isArray(f.options)) {
+          // 下拉框（之前只支持 input，select 会被当成 text 输入框）
+          inp = U.h('select', { class: 'input' });
+          f.options.forEach(function (o) {
+            inp.appendChild(U.h('option', { value: String(o.value), text: String(o.label) }));
+          });
+          if (f.value != null) inp.value = String(f.value);
+        } else if (f.type === 'checkbox') {
+          inp = U.h('input', { type: 'checkbox' });
+          inp.checked = f.value === true;
+        } else {
+          inp = U.h('input', {
+            type: f.type || 'text',
+            value: f.value != null ? String(f.value) : '',
+            placeholder: f.placeholder || '',
+          });
+        }
         inputs[f.key] = inp;
         if (!firstInput) firstInput = inp;
         row.appendChild(inp);
@@ -240,7 +253,8 @@
       const submit = function () {
         const out = {};
         fields.forEach(function (f) {
-          out[f.key] = inputs[f.key].value.trim();
+          const el = inputs[f.key];
+          out[f.key] = f.type === 'checkbox' ? el.checked : String(el.value).trim();
         });
         close(out);
       };
@@ -254,9 +268,13 @@
       });
       document.addEventListener('keydown', onKey);
       setTimeout(function () {
-        if (firstInput) {
+        if (!firstInput) return;
+        // <select> 没有 .select() 方法（会抛 TypeError）
+        if (typeof firstInput.select === 'function') {
           firstInput.focus();
           firstInput.select();
+        } else if (typeof firstInput.focus === 'function') {
+          firstInput.focus();
         }
       }, 30);
     });

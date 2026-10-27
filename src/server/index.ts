@@ -1031,6 +1031,107 @@ const api: Record<string, Handler> = {
     sendJson(ctx.res, 200, { ok: true, frameCount: shp.frames.length });
   },
   /** 保存调色板（colors: [{r,g,b}] × 256，6bit 或 8bit 自动识别） */
+  /**
+   * 新建调色板（生成一个 768 字节的 PAL 文件）
+   *
+   * 参数：
+   *   path     输出路径（.pal）
+   *   preset   blank（全黑）| grayscale（灰阶）| rainbow（彩虹）| ra2（RA2 经典色）| copy（复制现有）
+   *   from     preset=copy 时的源文件路径
+   *   base     可选：以某个现有 PAL 为底（改几个格子），此时 preset 可省略
+   *
+   * 说明：PAL 是 256 色 × 6 位的格式（768 字节）。
+   * 索引 0 在 SHP 里是透明色，但 PAL 文件本身没有"透明"概念——那是 SHP 帧头决定的。
+   */
+  'POST /api/pal/new': (ctx) => {
+    const outPath = ctx.json?.path
+      ? normalizeOutputPath(String(ctx.json.path), '.pal')
+      : normalizeOutputPath(join(PROJECT_ROOT, 'out', 'new-palette.pal'), '.pal');
+    const preset = String(ctx.json?.preset ?? 'grayscale');
+    const from = ctx.json?.from ? mustPath(ctx.json.from) : '';
+
+    const raw = new Uint8Array(768);
+
+    if (preset === 'copy') {
+      if (!from) throw new Error('preset=copy 时必须给 from（源 PAL 路径）');
+      const src = parsePalFile(from);
+      raw.set(src.raw.subarray(0, 768));
+    } else if (ctx.json?.base) {
+      // 以现有调色板为底
+      const base = parsePalFile(mustPath(ctx.json.base));
+      raw.set(base.raw.subarray(0, 768));
+    } else if (preset === 'blank') {
+      // 全黑（索引 0 也黑）
+    } else if (preset === 'grayscale') {
+      for (let i = 0; i < 256; i++) {
+        const v = Math.round((i / 255) * 63);
+        raw[i * 3] = v;
+        raw[i * 3 + 1] = v;
+        raw[i * 3 + 2] = v;
+      }
+    } else if (preset === 'rainbow') {
+      // 色相环：0-255 铺满一个 HSV 圆
+      for (let i = 0; i < 256; i++) {
+        const h = (i / 256) * 6;
+        const c = 63;
+        const x = Math.round(c * (1 - Math.abs((h % 2) - 1)));
+        let r = 0, g = 0, b = 0;
+        if (h < 1) { r = c; g = x; }
+        else if (h < 2) { r = x; g = c; }
+        else if (h < 3) { g = c; b = x; }
+        else if (h < 4) { g = x; b = c; }
+        else if (h < 5) { r = x; b = c; }
+        else { r = c; b = x; }
+        raw[i * 3] = r;
+        raw[i * 3 + 1] = g;
+        raw[i * 3 + 2] = b;
+      }
+    } else if (preset === 'ra2') {
+      // RA2 经典配色：前 16 个常用色 + 后段渐变
+      const common: Array<[number, number, number]> = [
+        [0, 0, 0],      // 0 黑（SHP 里常作透明）
+        [63, 63, 63],   // 1 白
+        [63, 0, 0],     // 2 红
+        [0, 63, 0],     // 3 绿
+        [0, 0, 63],     // 4 蓝
+        [63, 63, 0],    // 5 黄
+        [63, 0, 63],    // 6 洋红
+        [0, 63, 63],    // 7 青
+        [31, 31, 31],   // 8 深灰
+        [47, 47, 47],   // 9 中灰
+        [15, 15, 15],   // 10 暗灰
+        [63, 31, 0],    // 11 橙
+        [31, 63, 0],    // 12 黄绿
+        [0, 31, 63],    // 13 天蓝
+        [47, 0, 31],    // 14 深红紫
+        [31, 15, 0],    // 15 棕
+      ];
+      common.forEach((c, i) => {
+        raw[i * 3] = c[0];
+        raw[i * 3 + 1] = c[1];
+        raw[i * 3 + 2] = c[2];
+      });
+      // 16-255 填灰阶渐变
+      for (let i = 16; i < 256; i++) {
+        const v = Math.round(((i - 16) / 239) * 63);
+        raw[i * 3] = v;
+        raw[i * 3 + 1] = v;
+        raw[i * 3 + 2] = v;
+      }
+    } else {
+      throw new Error('未知 preset: ' + preset + '（可选 blank / grayscale / rainbow / ra2 / copy）');
+    }
+
+    ensureParentDir(outPath);
+    writeFileSync(outPath, raw);
+    sendJson(ctx.res, 200, {
+      ok: true,
+      outPath,
+      preset,
+      size: 768,
+      hint: '索引 0 是否为透明由 SHP 帧头决定；要改具体颜色用调色板面板的单色编辑。',
+    });
+  },
   'POST /api/pal/save': (ctx) => {
     const p = String(ctx.json?.path ?? '');
     if (!p) throw new Error('缺少 path');

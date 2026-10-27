@@ -1,4 +1,4 @@
-# 更新日志
+﻿# 更新日志
 
 ## v0.2.0（2026-10）
 
@@ -145,6 +145,70 @@
 - **加 3 个兼容别名**：`/api/mix/list` → `mix/info`、`/api/vxl/render-8dirs` → `render-8`、`/api/shp/import` → `import-frames`
 - **修复**：风格分析大图时栈溢出（`Math.min(...lums)` 展开 66 万元素超参数上限 → 改循环，658×1007 图现在 132ms 完成）
 - 实测：别名 5/5
+
+### 新增（启动说明 + 退出）
+- **首次启动显示「使用前说明」**：说明工具定位（便捷化素材创作，非专业修改体系），避免误用
+  - 「我明白（进入）」→ 进入主界面，可勾选「下次打开将不显示本说明」
+  - 「我不明白（退出）」→ **直接关闭软件**（不记录选择，下次仍显示）
+- 桌面版新增 `ra2-quit` IPC：`preload.js` 暴露 `window.ra2Desktop.quit()`，主进程 `app.quit()`
+- 实测：桌面版点「退出」后 4 个 Electron 进程全部结束
+
+### 修复
+- **`ra2-quit` 被误插到 `ra2-open-path` 回调内部**（只有点过「打开输出文件夹」才会注册）→ 移到顶层
+- `initNotice()` 写在 IIFE 外面导致 ReferenceError（静默失败）→ 移进 IIFE 并加 DOM 就绪检查
+
+### 新增（扩大画布 / 扩大网格）
+- **SHP「扩大画布」**：`POST /api/shp/expand`，支持 `center` / `topLeft` / `topCenter` / `bottomCenter` / 自定义 `{x,y}` 五种锚点
+  - 帧头 x/y 同步调整，**保持图形在单位坐标系中的位置不变**
+  - 默认**另存为 `xxx-expanded.shp`**，不覆盖原文件（传 `overwrite:true` 才覆盖）
+- **VXL「扩大网格」**：`POST /api/vxl/expand`，支持新尺寸 x/y/z + 偏移 dx/dy/dz
+  - 同步更新 `grid` 和 `tailer` 的尺寸字段（`encodeVxl` 从 tailer 读）
+  - 同样默认另存为 `xxx-expanded.vxl`
+- 前端：SHP 工具栏加「扩大画布」、VXL 工具栏加「扩大网格」，用 `U.prompt` 输入尺寸
+
+### 修复
+- **SHP 帧头 x/y 被当成无符号数**：扩大画布后负数变成 65521 → 新增 `readI16/writeI16`，x/y 按 int16 读写
+- **扩大画布默认覆盖原文件**（危险）→ 改为默认另存为
+
+### 新增（AI 助手能看图 + 精确数据 + 表格渲染）
+- **AI 助手支持多模态**：`deepseek-flash` 有视觉能力（实测能认出 `ECM.shp` 里的 "ECM" 三个字母）
+  - `ChatMessage.content` 支持 `string | ContentPart[]`（OpenAI 兼容格式）
+  - `/api/ai/chat` 透传 multimodal 内容（原来 filter 只认 string，数组会被丢弃）
+  - AI 面板加「带图」勾选框（默认开），发送时把当前面板画布截图附上
+  - **缩放策略**按模型侧规则反向优化：小图先放大（最近邻，像素不糊）、大图先缩小到 1300
+- **画布特征文字化**（弥补"看得不准"）：程序化测量并注入上下文——尺寸/非透明占比/内容框/色数/主亮度/标准差/主色 Top5
+- **真实文件信息注入**：SHP 画布尺寸+帧数+当前帧尺寸+帧头偏移+非透明像素+调色板索引数；VXL 段数+网格+实体素数
+- **Markdown 表格渲染**：`| a | b |` + `|---|---|` → 真正的 `<table>`（AI 经常用表格）
+
+### 修复
+- `collectContext` 里 `state.frame` → `state.frIndex`（字段名错，导致当前帧数据一直取不到）
+- 前端 `shp.frames[i]` 是**拍平结构**（`x/y/w/h` 直接在帧上），不是 `header.width` → 已适配
+
+### 新增（AI 会话管理 + 上下文继承 + 启动重试）
+- **会话持久化**：`out/ai-sessions.json`（服务端文件，**关掉软件不丢**、多窗口共享）
+  - 7 个 API：列表 / 取详情 / 活跃会话 / 新建 / 切换 / 追加 / 重命名 / 删除 / 清空
+  - 空会话自动去重（不会堆一堆"新对话"）
+  - 标题从首条用户消息自动生成
+  - 上限：100 个会话 / 每个 200 条消息
+- **会话管理 UI**：AI 面板加「☰ 历史」按钮 → 会话列表抽屉（标题 / 时间 / 消息数 / 删除）
+- **上下文继承**：新增 2 个 MCP 工具 `list_sessions` / `read_session`（支持 keyword 过滤）
+  - AI 能回答「上次聊到哪」「我之前问过什么」
+- **启动重试**：`loadWithRetry()`——`loadURL` 失败时重试 3 次（间隔 600/1200ms），实测连续 3 次启动全成功
+- **错误提示更具体**：启动失败时给出「端口占用 / 杀毒拦截」等可能原因
+- **提示词强化**：明确要求「需要精确数据时调工具而不是猜」「能访问历史会话」「不知道就说不知道」
+
+### 新增（调色板「新建」）
+- **`POST /api/pal/new`**：从零创建 PAL（768 字节 / 256 色）
+  - 4 个预置：`grayscale`（灰阶 0→63）/ `rainbow`（色相环）/ `ra2`（16 常色 + 灰阶）/ `blank`（全黑）
+  - `preset: 'copy'` + `from`：复制现有 PAL
+  - `base`：以现有 PAL 为底
+- **调色板面板「新建」按钮**：对话框选预置 + 文件名，创建后自动加载
+- **`U.formDialog` 支持 `<select>` 和 `<checkbox>`**（之前只支持 `<input>`）
+
+### 修复
+- `newPalette` 里 `U.log('...')` 少传了日志容器（`node.appendChild is not a function` → 显示"新建失败"但文件其实已创建）
+- `formDialog` 的 `firstInput.select()` 在第一个字段是 `<select>` 时抛 `TypeError`（`<select>` 没有 `.select()` 方法）
+- `loadPal` 函数名写错（实际是 `loadFile`）
 
 ### 调整
 - **移除「地图地块」编辑器 UI**（与 Final Alert 2 重复，且导出 PNG 不能进游戏）
