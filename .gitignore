@@ -1,0 +1,31 @@
+﻿# 依赖与构建产物
+node_modules/
+dist/
+
+# 打包产物
+release/
+out/
+*.zip
+
+# 测试产物（含从游戏提取的参考素材，版权归游戏厂商，不随仓库分发）
+test/output/
+test/fixtures/
+
+# 日志与系统文件
+*.log
+.DS_Store
+Thumbs.db
+desktop-verify/
+
+# AI 助手配置（含明文 API Key，绝不提交）
+out/ai-config.json
+ai-config.json
+# 游戏原版资产（版权属于 EA / Westwood，绝不提交）
+test/fixtures/*.shp
+test/fixtures/*.pal
+test/fixtures/*.hva
+test/fixtures/*.vxl
+test/fixtures/*.vpl
+test/fixtures/*.mix
+test/fixtures/*.tem
+test/fixtures/*.tmp

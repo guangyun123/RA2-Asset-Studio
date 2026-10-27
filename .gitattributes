@@ -1,0 +1,22 @@
+﻿# 统一换行：文本文件入库用 LF，检出时按平台转换
+* text=auto eol=lf
+
+# 二进制文件（不要让 Git 尝试合并/转换）
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.exe binary
+*.dll binary
+*.shp binary
+*.vxl binary
+*.hva binary
+*.pal binary
+*.vpl binary
+*.mix binary
+*.tem binary
+*.zip binary
+
+# 脚本保持原样
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

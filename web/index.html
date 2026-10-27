@@ -1,0 +1,979 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>红警2素材工坊 · RA2 Asset Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1117'/%3E%3Cpath d='M16 5l8 11-8 11-8-11z' fill='%2358a6ff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/style.css?v=111" />
+</head>
+<body>
+  <!-- ===== 顶栏：品牌 / 当前文件 / 连接状态 ===== -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">◈</span>
+      <div>
+        <h1 data-i18n="app.title">红警2素材工坊</h1>
+        <p class="sub">RA2 / YR Asset Studio · SHP · VXL · HVA · VPL · PAL · MIX</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="active-file" id="active-file" title="当前文件">
+        <span class="af-k">当前文件</span>
+        <span class="af-v mono" id="active-file-path">未选择</span>
+      </div>
+      <div class="status" id="status">● 连接中…</div>
+      <button class="btn sm" id="btn-settings" title="快捷键与语言设置" data-i18n="header.settings">⚙ 设置</button>
+      <button class="btn sm" id="btn-advanced" title="显示高级功能（HVA 编辑器）" data-i18n="header.advanced">⚙ 高级</button>
+      <button class="btn sm" id="ui-zoom-out" title="界面缩小（Ctrl -）">−</button>
+      <span class="mono" id="ui-zoom-label" style="min-width:44px;text-align:center;color:var(--muted)" title="界面缩放（Ctrl + / - / 0）">100%</span>
+      <button class="btn sm" id="ui-zoom-in" title="界面放大（Ctrl +）">+</button>
+    </div>
+  </header>
+
+  <!-- ===== 标签页 ===== -->
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-view="dashboard" data-i18n="tab.dashboard">总览</button>
+    <button class="tab" data-view="shp" data-i18n="tab.shp">SHP 动画</button>
+    <button class="tab" data-view="vxl" data-i18n="tab.vxl">VXL 体素</button>
+    <button class="tab advanced-hidden" data-view="hva" data-advanced="1" title="高级功能：HVA 矩阵/帧编辑（普通用户不需要）">HVA 动画（高级）</button>
+    <button class="tab" data-view="pal" data-i18n="tab.pal">调色板</button>
+    <button class="tab" data-view="mix" data-i18n="tab.mix">MIX 容器</button>
+    <button class="tab" data-view="render" data-i18n="tab.render">渲染出图</button>
+    <button class="tab" data-view="tmp"><span data-i18n="tab.tmp">TMP 地形</span> <span class="tab-badge" data-i18n="common.experimental">实验性</span></button>
+    <button class="tab" data-view="skel"><span data-i18n="tab.skel">骨骼动画</span> <span class="tab-badge" data-i18n="common.experimental">实验性</span></button>
+    <button class="tab" data-view="style"><span data-i18n="tab.style">风格取样</span> <span class="tab-badge" data-i18n="common.experimental">实验性</span></button>
+  </nav>
+
+  <main id="main">
+    <!-- ==================== 总览 ==================== -->
+    <section class="view active" id="view-dashboard">
+      <div class="panel-head">
+        <h2>总览</h2>
+        <div class="panel-head-actions">
+          <span class="hint-inline" id="dash-stamp"></span>
+          <button class="btn" id="dash-refresh">重新扫描</button>
+        </div>
+      </div>
+      <div class="panel" style="margin-bottom:14px">
+        <h3>最近打开的文件</h3>
+        <div id="dash-recent" class="recent-list"></div>
+      </div>
+      <div class="cards" id="dashboard-cards">
+        <div class="card"><div class="k">加载中…</div><div class="v">—</div></div>
+      </div>
+      <div class="two-col">
+        <div class="panel">
+          <h3>API 能力检测 <span class="hint-inline">只读探测，不写文件</span></h3>
+          <div id="cap-list" class="cap-list">检测中…</div>
+        </div>
+        <div class="panel">
+          <h3>素材样本 <span class="hint-inline">点击直接载入对应面板</span></h3>
+          <div id="samples" class="sample-groups">加载中…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SHP 动画编辑器 ==================== -->
+    <section class="view" id="view-shp">
+      <div class="editor-layout">
+        <aside class="side-panel">
+          <div class="side-head"><h3>文件浏览</h3></div>
+          <div id="shp-browser" class="browser-host"></div>
+        </aside>
+
+        <div class="editor-main">
+          <div class="toolbar" id="shp-toolbar">
+            <div class="tb-group">
+              <span class="lbl">缩放</span>
+              <div class="seg" id="shp-zoom">
+                <button data-scale="1" class="active">1x</button>
+                <button data-scale="2">2x</button>
+                <button data-scale="4">4x</button>
+                <button data-scale="8">8x</button>
+                <button data-scale="16">16x</button>
+                <button data-scale="32">32x</button>
+              </div>
+            </div>
+            <div class="tb-group">
+              <button class="btn" id="shp-play">▶ 播放</button>
+              <span class="lbl">速度</span>
+              <input type="range" id="shp-fps" class="range" min="1" max="30" value="8" />
+              <span class="mono dim" id="shp-fps-val">8 fps</span>
+              <label class="chk"><input type="checkbox" id="shp-loop" checked /> 循环</label>
+            </div>
+            <div class="tb-group">
+              <span class="lbl">工具</span>
+              <div class="seg" id="shp-tools">
+                <button data-tool="pencil" class="active" title="画笔">✎</button>
+                <button data-tool="eraser" title="橡皮（写 0）">⌫</button>
+                <button data-tool="fill" title="油漆桶填充">▨</button>
+                <button data-tool="picker" title="吸管取色">⊙</button>
+              </div>
+              <span class="color-chip" id="shp-color-chip" title="当前画笔颜色"></span>
+              <span class="mono dim" id="shp-color-idx">#0</span>
+            </div>
+            <div class="tb-group tb-right">
+              <button class="btn" id="shp-undo" title="撤销 (Ctrl+Z)">撤销</button>
+              <button class="btn" id="shp-save-frame" title="只保存当前帧的像素修改（其他帧不动）">保存当前帧</button>
+              <button class="btn primary" id="shp-save" title="把所有帧保存回当前 SHP 文件（这才是「存成可用的 SHP」）">保存 SHP</button>
+              <button class="btn" id="shp-save-as" title="另存为新的 SHP 文件（不动原文件）">另存为…</button>
+              <button class="btn" id="shp-make-alpha" title="【实验性】生成 AlphaImage 光照贴图（127 中性 + 轮廓发光）。半透明请用 art.ini 的 Translucency=">生成光效</button>
+              <button class="btn" id="shp-compose-8dir" title="把目录里 8 个方向的图片（文件名含 s/sw/w/nw/n/ne/e/se）合成一个游戏可用的 8 方向 SHP">合成 8 方向</button>
+              <button class="btn" id="shp-expand" title="扩大画布（原内容按锚点贴进新画布）">扩大画布</button>
+              <button class="btn" id="shp-compare" title="用后端 /api/shp/frame 渲染当前帧做对照">后端对照</button>
+            </div>
+          </div>
+
+          <div class="canvas-wrap" id="shp-canvas-wrap">
+            <canvas id="shp-canvas" width="64" height="64"></canvas>
+            <div class="empty-hint" id="shp-empty">← 从左侧选择一个 .shp 文件开始</div>
+            <div class="compare-box hidden" id="shp-compare-box">
+              <div class="compare-head">
+                <span>后端渲染对照</span>
+                <button class="mini" id="shp-compare-close">×</button>
+              </div>
+              <canvas id="shp-compare-canvas" width="64" height="64"></canvas>
+              <div class="compare-note mono" id="shp-compare-note"></div>
+            </div>
+          </div>
+
+          <div class="frame-bar">
+            <div class="frame-bar-head">
+              <span class="mono" id="shp-frame-label">帧 — / —</span>
+              <input type="range" id="shp-frame-range" class="range wide" min="0" max="0" value="0" />
+              <span class="mono dim" id="shp-size-label">—</span>
+            </div>
+            <div class="thumbs" id="shp-thumbs"></div>
+          </div>
+          <div class="statusbar" id="shp-status">就绪</div>
+        </div>
+
+        <aside class="side-panel right">
+          <div class="side-head"><h3>帧信息</h3></div>
+          <table class="kv" id="shp-frame-info">
+            <tbody><tr><td class="k">状态</td><td class="v">未加载</td></tr></tbody>
+          </table>
+
+          <div class="side-head"><h3>调色板</h3></div>
+          <select class="select" id="shp-pal-select"></select>
+          <div class="pal-strip" id="shp-pal-strip" title="点击选色"></div>
+
+          <div class="side-head"><h3>帧操作</h3></div>
+          <div class="btn-grid">
+            <button class="btn" data-frame-op="copy">复制帧</button>
+            <button class="btn" data-frame-op="delete">删除帧</button>
+            <button class="btn" data-frame-op="up">上移</button>
+            <button class="btn" data-frame-op="down">下移</button>
+            <button class="btn" data-frame-op="reverse">反转顺序</button>
+            <button class="btn" id="shp-new">新建 SHP</button>
+          </div>
+
+          <div class="side-head"><h3>导出</h3></div>
+          <div class="io-row">
+            <button class="btn primary" id="shp-export">导出全部帧 PNG</button>
+          </div>
+          <div class="io-row">
+            <button class="btn" id="shp-import">导入 PNG 序列 → SHP</button>
+          </div>
+          <div class="dir-hint mono dim">按文件名排序（001/002/003…），自动裁到最大尺寸后合成多帧 SHP</div>
+          <input class="input" id="shp-export-dir" placeholder="输出目录（留空 = out/shp-export）" />
+          <pre class="log mono" id="shp-log"></pre>
+
+          <!-- Cameo（建造栏图标）制作：任意图片 → 60×48 SHP / PCX -->
+          <div class="side-head"><h3>Cameo 制作</h3></div>
+          <div class="cameo-form">
+            <div class="io-row">
+              <input class="input" id="cameo-src" placeholder="源图路径（PNG/BMP/TGA/PCX）" spellcheck="false" />
+              <button class="btn mini" id="cameo-pick" title="浏览选择图片">浏览</button>
+            </div>
+            <input class="input" id="cameo-out" placeholder="输出路径（留空 = out/cameo/同名）" spellcheck="false" />
+            <div class="io-row">
+              <select class="select" id="cameo-format" title="输出格式：SHP 走 art.ini 的 Cameo=；PCX 走 Ares/Phobos 的 CameoPCX=">
+                <option value="shp">SHP（Cameo=）</option>
+                <option value="pcx">PCX（CameoPCX=）</option>
+              </select>
+              <select class="select" id="cameo-fit" title="缩放方式">
+                <option value="contain">完整放入</option>
+                <option value="cover">填满裁边</option>
+                <option value="stretch">拉伸</option>
+              </select>
+            </div>
+            <div class="io-row">
+              <select class="select" id="cameo-border" title="边框">
+                <option value="none">无边框</option>
+                <option value="line">1px 描边</option>
+                <option value="bevel">斜面边框</option>
+              </select>
+              <input class="input" id="cameo-pad" type="number" min="0" max="16" value="1" title="留白（像素）" />
+            </div>
+            <div class="io-row">
+              <label class="chk"><input type="checkbox" id="cameo-bg-enable" /> 底色</label>
+              <input type="color" id="cameo-bg" value="#10141c" title="底色（不勾选 = 透明背景）" />
+              <span class="mono dim" id="cameo-size">60×48</span>
+            </div>
+            <select class="select" id="cameo-pal" title="调色板（默认 cameo.pal）"></select>
+            <div class="btn-grid">
+              <button class="btn primary" id="cameo-make" title="把源图整理成 60×48 cameo 并保存">制作 Cameo</button>
+              <button class="btn" id="cameo-batch" title="整个目录的图片批量生成 cameo">批量…</button>
+            </div>
+            <div class="cameo-preview hidden" id="cameo-preview-wrap">
+              <img id="cameo-preview" alt="cameo 预览" width="120" height="96" />
+            </div>
+            <pre class="log mono" id="cameo-log"></pre>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== VXL 体素查看器 ==================== -->
+    <section class="view" id="view-vxl">
+      <div class="editor-layout two-col">
+        <aside class="side-panel">
+          <div class="side-head"><h3>文件浏览</h3></div>
+          <div id="vxl-browser" class="browser-host"></div>
+        </aside>
+
+        <div class="editor-main">
+          <div class="toolbar">
+            <div class="tb-group">
+              <span class="lbl">模型</span>
+              <span class="mono ellipsis" id="vxl-path-label">未选择</span>
+            </div>
+            <div class="tb-group">
+              <span class="lbl">节</span>
+              <select class="select" id="vxl-section-select"></select>
+            </div>
+            <div class="tb-group">
+              <span class="lbl">调色板</span>
+              <select class="select" id="vxl-pal-select"></select>
+            </div>
+            <div class="tb-group">
+              <label class="chk"><input type="checkbox" id="vxl-brush" /> 画笔</label>
+              <span class="lbl">工具</span>
+              <div class="seg" id="vxl-tools">
+                <button data-tool="brush" class="active" title="画笔（拖动连续画）">✎</button>
+                <button data-tool="eraser" title="橡皮（拖动连续擦）">⌫</button>
+                <button data-tool="line" title="直线（拖动，松开生效）">╱</button>
+                <button data-tool="rect" title="空心矩形（拖动，松开生效）">▭</button>
+                <button data-tool="fill" title="填充连通区域（单击）">▨</button>
+                <button data-tool="picker" title="吸管取色（单击）">⊙</button>
+              </div>
+              <button class="btn sm" id="vxl-undo" title="撤销（Ctrl+Z）">↶</button>
+              <button class="btn sm" id="vxl-redo" title="重做（Ctrl+Y）">↷</button>
+              <span class="lbl">笔刷</span>
+              <select class="select" id="vxl-brush-size" style="width:64px" title="笔刷大小（当前切片平面内）">
+                <option value="1" selected>1×1</option>
+                <option value="3">3×3</option>
+                <option value="5">5×5</option>
+                <option value="7">7×7</option>
+              </select>
+              <label class="chk"><input type="checkbox" id="vxl-rect-fill" /> 实心矩形</label>
+              <span class="lbl">色</span>
+              <button class="btn sm" id="vxl-colour-pick" title="从调色板点选颜色" style="width:38px;height:24px;padding:0;background:#555"></button>
+              <input type="number" id="vxl-brush-colour" min="0" max="255" value="90" style="width:58px" title="调色板索引 0-255" />
+              <span class="lbl">法线</span>
+              <input type="number" id="vxl-brush-normal" min="0" max="255" value="232" style="width:52px" title="法线 0-255（12≈朝上）" />
+            </div>
+            <div class="tb-group">
+              <span class="lbl">布局</span>
+              <div class="seg" id="vxl-layout">
+                <button data-layout="3" class="active" title="三列并排">三列</button>
+                <button data-layout="1" title="单列全宽（编辑时更大）">单列</button>
+              </div>
+            </div>
+            <div class="tb-group">
+              <span class="lbl">缩放</span>
+              <button class="btn sm" id="vxl-zoom-out" title="缩小切片">−</button>
+              <span class="mono" id="vxl-zoom-label" style="min-width:64px;text-align:center">自动</span>
+              <button class="btn sm" id="vxl-zoom-in" title="放大切片">+</button>
+              <button class="btn sm" id="vxl-zoom-auto" title="恢复自动适配">自动</button>
+              <span class="mono" id="vxl-coord" style="min-width:96px;color:var(--muted)" title="鼠标所在体素坐标">—</span>
+            </div>
+            <div class="tb-group tb-right">
+              <span class="mono" id="vxl-dirty" style="color:var(--green)" title="保存状态">已保存</span>
+              <button class="btn" id="vxl-new">新建 VXL</button>
+              <button class="btn" id="vxl-save" title="立即保存到当前文件（编辑时也会自动保存）">保存</button>
+              <button class="btn" id="vxl-save-as" title="复制一份到新文件">另存为</button>
+              <button class="btn primary" id="vxl-export-package" title="一步导出游戏素材：VXL + 自动生成的同名 HVA +（可选）art.ini 段">一键导出到游戏</button>
+              <button class="btn" id="vxl-export-hva" title="仅生成配套 HVA（同目录同名）">导出 HVA</button>
+              <button class="btn" id="vxl-expand" title="扩大体素网格（原体素按偏移贴进新网格）">扩大网格</button>
+              <button class="btn primary" id="vxl-render8">后端渲染 8 方向</button>
+            </div>
+          </div>
+
+          <div class="vxl-body">
+            <div class="vxl-slices">
+              <div class="slice">
+                <h4>XY 切片（俯视 · z = <span id="vxl-z-label" class="mono">0</span> / <span id="vxl-z-max" class="mono">0</span>）</h4>
+                <input type="range" id="vxl-z" class="range wide" min="0" max="0" value="0" />
+                <canvas id="vxl-xy" width="240" height="240"></canvas>
+              </div>
+              <div class="slice">
+                <h4>XZ 切片（侧视 · y = <span id="vxl-y-label" class="mono">0</span> / <span id="vxl-y-max" class="mono">0</span>）</h4>
+                <input type="range" id="vxl-y" class="range wide" min="0" max="0" value="0" />
+                <canvas id="vxl-xz" width="240" height="240"></canvas>
+              </div>
+              <div class="slice">
+                <h4>YZ 切片（正视 · x = <span id="vxl-x-label" class="mono">0</span> / <span id="vxl-x-max" class="mono">0</span>）</h4>
+                <input type="range" id="vxl-x" class="range wide" min="0" max="0" value="0" />
+                <canvas id="vxl-yz" width="240" height="240"></canvas>
+              </div>
+            </div>
+
+            <div class="vxl-right">
+              <h3>3D 预览 <span class="mono dim" id="vxl-3d-hint">—</span></h3>
+              <div class="vxl-3d-wrap"><canvas id="vxl-3d" width="320" height="220"></canvas></div>
+              <div class="tb-group">
+                <button class="btn sm" id="vxl-3d-rotate" title="切换到下一个观察方向">旋转视角</button>
+                <button class="btn sm" id="vxl-3d-refresh" title="重新渲染当前视图">刷新</button>
+                <label class="chk"><input type="checkbox" id="vxl-3d-only" /> 只看选中段</label>
+              </div>
+              <h3>8 方向预览</h3>
+              <div class="dir-grid" id="vxl-dirs"></div>
+              <div class="hint" id="vxl-dir-hint">点击右上角「后端渲染 8 方向」生成预览；左侧三个切片视图无需后端即可查看。</div>
+              <h3>节信息</h3>
+              <table class="kv" id="vxl-section-info">
+                <tbody><tr><td class="k">状态</td><td class="v">未加载</td></tr></tbody>
+              </table>
+              <pre class="log mono" id="vxl-log"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== HVA 动画 ==================== -->
+    <section class="view" id="view-hva">
+      <div class="editor-layout two-col">
+        <aside class="side-panel">
+          <div class="side-head"><h3>文件浏览</h3></div>
+          <div id="hva-browser" class="browser-host"></div>
+        </aside>
+
+        <div class="editor-main">
+          <div class="toolbar">
+            <div class="tb-group">
+              <span class="lbl">动画</span>
+              <span class="mono ellipsis" id="hva-path-label">未选择</span>
+            </div>
+            <div class="tb-group">
+              <button class="btn" id="hva-play">▶ 播放</button>
+              <span class="lbl">帧</span>
+              <input type="range" id="hva-frame" class="range wide" min="0" max="0" value="0" />
+              <span class="mono dim" id="hva-frame-label">0 / 0</span>
+              <button class="btn sm" id="hva-frame-copy" title="复制当前帧到下一帧">复制帧</button>
+              <button class="btn sm" id="hva-frame-insert" title="在当前位置插入单位矩阵帧">插入帧</button>
+              <button class="btn sm" id="hva-frame-del" title="删除当前帧（至少保留 1 帧）">删除帧</button>
+              <button class="btn sm" id="hva-frame-tween" title="在选中段上，当前帧与下一帧之间自动插入补间帧（旋转用四元数插值）">补间</button>
+              <button class="btn sm" id="hva-rotate" title="给选中段绕指定轴旋转一个角度（自动生成旋转矩阵）">旋转</button>
+            </div>
+            <div class="tb-group tb-right">
+              <span class="mono" id="hva-dirty" style="color:var(--green)">已保存</span>
+              <button class="btn" id="hva-save" title="立即保存矩阵修改（点单元格可直接改）">保存</button>
+              <button class="btn" id="hva-save-as" title="另存为副本">另存为</button>
+              <span class="mono dim" id="hva-sections-label">—</span>
+            </div>
+          </div>
+
+          <div class="hva-body">
+            <div class="panel panel-scroll">
+              <h3>矩阵数值（帧 <span id="hva-cur-frame" class="mono">0</span>）</h3>
+              <div class="mat-ops">
+                <span class="lbl">选中段：<span class="mono" id="hva-sel-section">#0</span></span>
+                <button class="btn sm" id="hva-sect-lock" title="把选中段「当前帧」的矩阵复制到所有帧——该段从此不再有动画">锁定到全帧</button>
+                <button class="btn sm" id="hva-sect-reset" title="把选中段当前帧重置为单位矩阵（归零）">重置该段</button>
+                <label class="chk"><input type="checkbox" id="hva-sect-only" /> 只看选中段</label>
+              </div>
+              <div id="hva-matrices" class="hva-matrices">
+                <div class="hint">选择一个 .hva 文件查看每节 3×4 变换矩阵。</div>
+              </div>
+            </div>
+            <div class="panel">
+              <h3>曲线预览</h3>
+              <div class="curve-head">
+                <select class="select" id="hva-curve-section"></select>
+                <select class="select" id="hva-curve-comp"></select>
+                <label class="chk" title="同时显示 12 个矩阵分量，方便对比哪些分量在动"><input type="checkbox" id="hva-curve-all" /> 叠加全部分量</label>
+              </div>
+              <canvas id="hva-curve" width="640" height="240"></canvas>
+              <pre class="log mono" id="hva-log"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 风格取样器 ==================== -->
+    <section class="view" id="view-style">
+      <div class="panel panel-warn">
+        <h3>风格取样器 <span class="badge-exp">实验性</span></h3>
+        <p class="hint">
+          从参考素材提取「画风指纹」，再套到新素材上，让 AI 生成的素材更容易融入目标 MOD。<br />
+          <b>能对齐：</b>颜色、明暗、饱和度、色调、抖动质感、边缘锐度　
+          <b>不能对齐：</b>笔触与形体（那需要生成式模型）<br />
+          <b>说明：</b>参考图可以是目标 MOD 的任意一张素材截图（PNG/PCX/SHP 导出的帧）。
+        </p>
+      </div>
+      <div class="style-layout">
+        <div class="style-col">
+          <div class="side-head"><h3>① 分析参考图</h3></div>
+          <div class="toolbar">
+            <input type="text" id="style-ref-path" class="input grow" placeholder="参考图路径（如 out/ref.png）" />
+            <button class="btn sm" id="style-browse-ref">选…</button>
+          </div>
+          <div class="toolbar">
+            <span class="lbl">名称</span>
+            <input type="text" id="style-name" class="input" value="目标画风" style="width:130px" />
+            <button class="btn primary" id="style-analyze">分析</button>
+          </div>
+          <canvas id="style-ref-canvas" width="200" height="200"></canvas>
+          <div class="side-head"><h3>指纹数据</h3></div>
+          <div id="style-profile"></div>
+          <div class="toolbar">
+            <span class="lbl">风格 ID</span>
+            <input type="text" id="style-id" class="input" placeholder="如 mo-military" style="width:130px" />
+            <button class="btn" id="style-save">保存风格</button>
+          </div>
+        </div>
+        <div class="style-col">
+          <div class="side-head"><h3>② 应用到新素材</h3></div>
+          <div class="toolbar">
+            <input type="text" id="style-target-path" class="input grow" placeholder="目标图路径" />
+            <button class="btn sm" id="style-browse-target">选…</button>
+          </div>
+          <div class="toolbar">
+            <span class="lbl">强度</span>
+            <input type="number" id="style-strength" class="input sm" value="100" min="0" max="100" style="width:70px" />
+            <span class="dim">%</span>
+            <label class="chk"><input type="checkbox" id="style-pixelize" /> 同时像素化</label>
+            <select class="select" id="style-pixel-preset" style="width:110px" title="像素化预设">
+              <option value="small">小单位（8 阶）</option>
+              <option value="medium" selected>中单位（12 阶）</option>
+              <option value="building">建筑（16 阶）</option>
+            </select>
+            <label class="chk"><input type="checkbox" id="style-to-shp" /> 同时导出 SHP</label>
+            <button class="btn primary" id="style-apply">应用风格</button>
+          </div>
+          <div class="style-compare">
+            <div>
+              <div class="dim small">原图</div>
+              <canvas id="style-target-canvas" width="200" height="200"></canvas>
+            </div>
+            <div>
+              <div class="dim small">处理后</div>
+              <canvas id="style-result-canvas" width="200" height="200"></canvas>
+            </div>
+          </div>
+          <div class="side-head"><h3>变化</h3></div>
+          <div id="style-stats"></div>
+        </div>
+        <div class="style-col">
+          <div class="side-head"><h3>已保存的风格</h3></div>
+          <div class="toolbar">
+            <button class="btn sm" id="style-refresh">刷新</button>
+          </div>
+          <div id="style-list" class="file-list"></div>
+        </div>
+      </div>
+      <pre class="log mono" id="style-log"></pre>
+    </section>
+    <!-- ==================== 骨骼动画（实验性） ==================== -->
+    <section class="view" id="view-skel">
+      <div class="panel panel-warn">
+        <h3>骨骼动画 <span class="badge-exp">实验性</span></h3>
+        <div class="skel-guide">
+          <details open>
+            <summary>⚠️ 先看这里：这个面板可能不适合你（点击展开/收起）</summary>
+            <div class="guide-body">
+              <p><b>这个面板做的事：</b>把「部件图 + 骨骼 + 关键帧」烘焙成 SHP 序列帧。它是 <b>2D 骨骼动画</b>，不需要 3DS MAX，也跟 VXL 无关。</p>
+              <table class="guide-table">
+                <tr><th>你的目标</th><th>该用哪个</th><th>别用骨骼动画</th></tr>
+                <tr><td>AI 画了一组图，想合成 SHP</td><td>✅ <b>SHP 动画</b> 面板 →「导入 PNG 序列」</td><td>✔ 更简单</td></tr>
+                <tr><td>做载具 / 飞机</td><td>✅ <b>VXL 体素</b> + <b>HVA 动画</b></td><td>❌ 完全无关</td></tr>
+                <tr><td>做地形 / 地面</td><td>✅ <b>TMP 地形</b></td><td>❌ 完全无关</td></tr>
+                <tr><td>改颜色 / 调画风</td><td>✅ <b>调色板</b> / <b>风格取样</b></td><td>❌ 完全无关</td></tr>
+                <tr><td>做步兵（有头/身/臂/腿）</td><td>✅ <b>本面板</b></td><td>—</td></tr>
+                <tr><td>做<b>有部件</b>的特效<br /><span class="dim">旗帜飘动 · 触手 / 尾巴 · 机械臂 / 雷达</span></td><td>✅ <b>本面板</b></td><td>—</td></tr>
+                <tr><td>做<b>爆炸 / 火焰 / 烟雾</b>这类特效</td><td>⚠️ 它们本来就没有「部件」<br /><span class="dim">应该逐帧画，或用「渲染出图」做序列帧</span></td><td>❌ 不适合</td></tr>
+              </table>
+              <p class="guide-warn"><b>劝退警告：</b>如果你只是"想让一张图变成 SHP"，<b>不要用这个面板</b>——去 SHP 面板点「导入 PNG 序列」，30 秒搞定。这个面板是给"想用骨骼驱动动画"的人用的，前置工作更多。</p>
+              <p class="guide-note"><b>关于素材图：</b><b>不要求是像素画</b>——手绘、矢量、AI 插画都行，只要<b>背景透明</b>、<b>各部件能分开</b>。
+                但因为 SHP 只存 256 色，<b>尺寸越小、颜色越少、边缘越硬，最终效果越好</b>（推荐 32~96px）。
+                高分辨率写实图直接用会糊成一团，建议先过一遍「风格取样」+「像素化」。</p>
+              <p class="guide-note"><b>关于「特效」：</b>RA2 里的动画绝大多数是<b>爆炸 / 火焰 / 烟雾</b>，它们<b>没有部件</b>（就是一团逐帧变化的东西），所以<b>不适合骨骼动画</b>。真正适合的是<b>有明确部件、需要关节形变</b>的那类：旗帜飘动、触手/尾巴、机械臂/雷达、能量护盾晃动。具体怎么选要看你的场景——如果做出来像"一堆碎片在拼"，那就该换逐帧画。</p>
+            </div>
+          </details>
+          <details>
+            <summary>📋 完整流程（建议按顺序做）</summary>
+            <div class="guide-body">
+              <ol class="guide-steps">
+                <li><b>准备部件图</b>：一张角色图拆成头/身/臂/腿等 PNG。<br />
+                  <span class="dim">来源：手绘（Aseprite/PS）· 从现成 SHP 帧抠 · AI 生成后用「⚡ 一键绑定」自动分割</span></li>
+                <li><b>新建骨架</b>：点「＋ 新建骨架」，选模板（火柴人 / 双足小人 / 载具），填个 ID。</li>
+                <li><b>上传部件图</b>：点「上传部件图」，逐个把 PNG 绑到对应部件名上。<br />
+                  <span class="dim">部件名必须和骨架里定义的一致（如 head / torso / armL / armR）</span></li>
+                <li><b>调动作</b>：用下方的<b>关键帧编辑器</b>（选骨骼 → 拖时间轴 → 改旋转 → 加关键帧）。</li>
+                <li><b>烘焙</b>：选动作 + FPS → 点「烘焙」，中间预览可播放。</li>
+                <li><b>导出</b>：勾「8 方向」→ 点「导出 SHP」。</li>
+              </ol>
+            </div>
+          </details>
+          <details>
+            <summary>🚫 新手最容易踩的 5 个坑</summary>
+            <div class="guide-body">
+              <ol class="guide-steps">
+                <li><b>部件名对不上</b>：骨架里叫 <code>armL</code>，你上传成 <code>arm.png</code> → 烘焙时报「部件图缺失」。<b>名字必须完全一致（区分大小写）</b>。</li>
+                <li><b>轴心没设对</b>：手臂绕肩膀转，轴心就应在肩膀位置。<code>pivotX/pivotY</code> 是<b>图片内像素坐标</b>，设错会"绕着一个奇怪的点乱转"。</li>
+                <li><b>以为能做 8 方向</b>：当前 8 方向是<b>近似</b>（水平压缩 + 翻转），只适合远景小单位。要真正的 8 方向，得给每个方向各画一套部件。</li>
+                <li><b>用错了坐标系</b>：x 向右、y 向下、原点在"角色脚下中心"，<b>旋转顺时针为正</b>。第一次用常搞反。</li>
+                <li><b>拿它做载具</b>：载具请用 VXL + HVA，用骨骼动画做载具是死路。</li>
+              </ol>
+              <p class="dim">遇到"烘焙出来是空白/只有一部分"→ 先检查部件图是否上传齐全、部件名是否对得上。<br />
+              遇到"转得乱七八糟"→ 检查 <code>pivotX/pivotY</code>（轴心）和骨骼的 <code>bind.x/y</code>（相对父骨骼的位置）。</p>
+            </div>
+          </details>
+          <p class="hint skel-hint-line">
+            格式细节见 <a href="#" id="skel-open-doc">docs/SKELETON.md</a>　·　
+            <b>8 方向是近似</b>（水平压缩 + 翻转），远景色小单位可用
+          </p>
+        </div>
+        <div class="toolbar">
+          <button class="btn" id="skel-refresh">刷新骨架</button>
+          <button class="btn primary" id="skel-new">＋ 新建骨架</button>
+          <button class="btn" id="skel-upload">上传部件图</button>
+          <button class="btn" id="skel-split" title="把一张角色图自动拆成部件（按连通区域或网格）">拆分部件</button>
+          <button class="btn primary" id="skel-autobind" title="拆分 + 自动匹配部件名 + 落盘 + 回填尺寸，一步到位">⚡ 一键绑定</button>
+          <span class="lbl">动作</span>
+          <select class="select" id="skel-anim" style="width:160px"></select>
+          <span class="lbl">FPS</span>
+          <input type="number" id="skel-fps" class="input sm" value="8" min="1" max="60" style="width:70px" />
+          <label class="chk"><input type="checkbox" id="skel-8dir" /> 8 方向</label>
+          <button class="btn primary" id="skel-bake">烘焙</button>
+          <button class="btn" id="skel-to-shp">导出 SHP</button>
+        </div>
+      </div>
+      <div class="skel-layout">
+        <aside class="skel-side">
+          <div class="side-head"><h3>骨架列表</h3></div>
+          <div id="skel-list" class="file-list"></div>
+          <div class="dir-hint mono dim" id="skel-dir"></div>
+        </aside>
+        <div class="skel-main">
+          <div class="side-head"><h3>预览</h3></div>
+          <div class="canvas-wrap">
+            <canvas id="skel-canvas" width="320" height="320"></canvas>
+          </div>
+          <div class="frame-bar-head">
+            <button class="btn sm" id="skel-prev">◀</button>
+            <button class="btn sm" id="skel-play">播放</button>
+            <button class="btn sm" id="skel-next">▶</button>
+            <span class="mono" id="skel-frame-label">帧 — / —</span>
+          </div>
+        </div>
+        <aside class="skel-info">
+          <div class="side-head"><h3>骨架信息</h3></div>
+          <div id="skel-info"></div>
+        </aside>
+      </div>
+      <!-- 关键帧编辑器 -->
+      <div class="panel" id="skel-kf-panel">
+        <div class="panel-head">
+          <h3>关键帧编辑
+            <span class="hint-inline" id="skel-kf-hint">选骨骼 → 选时间 → 改参数 → 加帧</span>
+          </h3>
+          <div class="panel-head-actions">
+            <button class="btn sm" id="skel-kf-save" title="把改动写回 skeleton.json">保存改动</button>
+            <button class="btn sm" id="skel-kf-reload" title="丢弃未保存的改动">重载</button>
+          </div>
+        </div>
+        <div class="kf-toolbar">
+          <span class="lbl">骨骼</span>
+          <select class="select" id="skel-kf-bone" style="width:130px"></select>
+          <span class="lbl">时间</span>
+          <input type="number" id="skel-kf-time" class="input sm" value="0" min="0" step="10" style="width:80px" />
+          <span class="dim">ms</span>
+          <span class="lbl">旋转</span>
+          <input type="number" id="skel-kf-rot" class="input sm" value="0" step="5" style="width:70px" />
+          <span class="dim">°</span>
+          <span class="lbl">X</span>
+          <input type="number" id="skel-kf-x" class="input sm" value="0" step="1" style="width:60px" />
+          <span class="lbl">Y</span>
+          <input type="number" id="skel-kf-y" class="input sm" value="0" step="1" style="width:60px" />
+          <span class="lbl">缓动</span>
+          <select class="select" id="skel-kf-ease" style="width:100px">
+            <option value="easeInOut">easeInOut</option>
+            <option value="easeIn">easeIn</option>
+            <option value="easeOut">easeOut</option>
+            <option value="linear">linear</option>
+            <option value="step">step</option>
+          </select>
+          <button class="btn sm primary" id="skel-kf-add">＋ 加帧</button>
+          <button class="btn sm" id="skel-kf-apply" title="把当前参数写到选中的关键帧">改选中帧</button>
+          <button class="btn sm" id="skel-kf-del">删除帧</button>
+        </div>
+        <!-- 时间轴（可点击定位） -->
+        <div class="kf-timeline-wrap">
+          <canvas id="skel-kf-timeline" height="72"></canvas>
+        </div>
+        <!-- 关键帧表格 -->
+        <div class="kf-table-wrap">
+          <table class="kf-table">
+            <thead><tr><th>时间(ms)</th><th>旋转</th><th>X</th><th>Y</th><th>缓动</th></tr></thead>
+            <tbody id="skel-kf-rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <pre class="log mono" id="skel-log"></pre>
+    </section>
+    <!-- ==================== TMP 地形（实验性） ==================== -->
+    <section class="view" id="view-tmp">
+      <div class="panel panel-warn">
+        <h3>TMP 地形制作 <span class="badge-exp">实验性</span></h3>
+        <p class="hint">
+          把一张图片做成 RA2 地形图块（.tem/.sno/.urb）。<br />
+          <b>已实测：</b>生成 → 打包 <code>expandmo99.mix</code> → 游戏雪地地图正常显示（形状/轮廓/铺满均正确）。<br />
+          <b>已知限制：</b>只支持 1×1 图块（60×30）、平面地形（无斜坡/悬崖）；多图块拼合、额外图像、Z 数据编辑留待后续。<br />
+          <b>注意：</b>①调色板必须与地图场景匹配 ②游戏目录里的<b>散装同名文件</b>优先级高于 MIX，会盖住补丁 ③地图全局光会染色，判断颜色请用离屏预览。
+        </p>
+        <div class="toolbar">
+          <span class="lbl">源图</span>
+          <input type="text" id="tmp-image" class="input grow" placeholder="图片路径（PNG/BMP/TGA/PCX）" />
+          <button class="btn sm" id="tmp-browse">浏览…</button>
+        </div>
+        <div class="toolbar">
+          <span class="lbl">输出名</span>
+          <input type="text" id="tmp-name" class="input" value="myterrain" style="width:140px" />
+          <span class="lbl">高度</span>
+          <input type="number" id="tmp-height" class="input sm" value="0" min="0" max="255" style="width:64px" />
+          <span class="lbl">地表</span>
+          <select class="select" id="tmp-landtype" style="width:110px">
+            <option value="13">13 平地</option>
+            <option value="9">9 水面</option>
+            <option value="10">10 沙滩</option>
+            <option value="11">11 道路</option>
+            <option value="12">12 道路边</option>
+            <option value="14">14 崎岖</option>
+            <option value="15">15 悬崖</option>
+          </select>
+          <span class="lbl">斜坡</span>
+          <input type="number" id="tmp-slope" class="input sm" value="0" min="0" max="255" style="width:64px" />
+        </div>
+        <div class="toolbar">
+          <span class="lbl">目标场景</span>
+          <select class="select" id="tmp-theater" style="width:150px" title="地形调色板必须与地图场景匹配，否则颜色会不对">
+            <option value="temperate">温带（ISOTEM）</option>
+            <option value="snow">雪地（ISOSNO）</option>
+            <option value="desert">沙漠（isodes）</option>
+            <option value="urban">城市（ISOURB）</option>
+            <option value="urbannight">城市夜（isoubn）</option>
+            <option value="lunar">月球（isolun）</option>
+          </select>
+          <span class="dim">← 调色板必须与地图场景一致（雪地图选雪地）</span>
+        </div>
+        <div class="toolbar">
+          <span class="lbl">雷达色</span>
+          <input type="number" id="tmp-radar-r" class="input sm" value="176" min="0" max="255" style="width:60px" />
+          <input type="number" id="tmp-radar-g" class="input sm" value="176" min="0" max="255" style="width:60px" />
+          <input type="number" id="tmp-radar-b" class="input sm" value="176" min="0" max="255" style="width:60px" />
+          <span class="lbl">调色板</span>
+          <input type="text" id="tmp-palette" class="input grow" placeholder="留空 = ISOTEM.PAL（温带地形调色板）" />
+        </div>
+        <div class="toolbar">
+          <button class="btn primary" id="tmp-make">生成 TMP</button>
+          <span class="dim">流程：缩放 60×30 → 量化到地形调色板 → 菱形裁剪（900 像素）→ 写出 TMP → 回读渲染预览</span>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>预览（8× 放大，来自"写出后读回"的自检渲染）</h3>
+        <canvas id="tmp-preview" width="480" height="240"></canvas>
+      </div>
+      <div class="panel">
+        <h3>选择源图（图片文件）</h3>
+        <div id="tmp-browser" class="fb-host"></div>
+      </div>
+      <pre class="log mono" id="tmp-log"></pre>
+    </section>
+    <!-- ==================== 调色板 ==================== -->
+    <section class="view" id="view-pal">
+      <div class="editor-layout two-col">
+        <aside class="side-panel">
+          <div class="side-head"><h3>调色板文件</h3></div>
+          <div id="pal-browser" class="browser-host"></div>
+        </aside>
+
+        <div class="editor-main">
+          <div class="toolbar">
+            <div class="tb-group">
+              <span class="lbl">文件</span>
+              <span class="mono ellipsis" id="pal-path-label">未选择</span>
+            </div>
+            <div class="tb-group tb-right">
+              <button class="btn" id="pal-reload">重新载入</button>
+              <button class="btn primary" id="pal-save">保存 PAL</button>
+            </div>
+          </div>
+
+          <div class="pal-body">
+            <div class="pal-main">
+              <div class="pal-jump">
+                <span class="hint-inline">调色工具</span>
+                <button class="btn sm" data-jump="pal-anim-panel" title="循环预览色带区间并导出 art.ini 段">调色板动画 ↓</button>
+                <button class="btn sm" data-jump="pal-ops-panel" title="亮度/对比度/饱和度/色相/伽马 批量调整本盘">批量调色 ↓</button>
+                <button class="btn sm" data-jump="pal-tools-panel" title="渐变生成 / 最近色查找 / 合并量化">调色板工具 ↓</button>
+              </div>
+              <div class="pal-grid" id="pal-grid"></div>
+              <div class="pal-strip big" id="pal-preview-strip" title="256 色色带"></div>
+
+              <!-- 调色板工具：渐变 / 查找 / 合并（对应 pal-ops 的 API） -->
+              <div class="panel" id="pal-tools-panel">
+                <div class="panel-head">
+                  <h3>调色板工具
+                    <span class="hint-inline">渐变生成 · 最近色查找 · 合并量化</span>
+                  </h3>
+                </div>
+                <div class="ops-grid">
+                  <label class="ops-item"><span>渐变起始索引</span><input type="number" id="pal-grad-from" min="1" max="255" value="16" /></label>
+                  <label class="ops-item"><span>渐变结束索引</span><input type="number" id="pal-grad-to" min="1" max="255" value="31" /></label>
+                  <label class="ops-item"><span>起始色 RGB(0-63)</span><input type="text" id="pal-grad-c1" value="0,0,0" /></label>
+                  <label class="ops-item"><span>结束色 RGB(0-63)</span><input type="text" id="pal-grad-c2" value="63,63,63" /></label>
+                  <label class="ops-item chk"><input type="checkbox" id="pal-grad-cycle" /> 允许循环（首尾相接）</label>
+                </div>
+                <div class="toolbar">
+                  <button class="btn primary" id="pal-grad-apply">生成渐变</button>
+                  <span class="lbl">查找色</span>
+                  <input type="text" id="pal-find-target" class="input sm" value="63,0,0" style="width:90px" placeholder="r,g,b" />
+                  <button class="btn sm" id="pal-find-apply">找最近索引</button>
+                  <span class="lbl">合并到</span>
+                  <input type="number" id="pal-merge-target" class="input sm" value="32" min="2" max="256" style="width:70px" />
+                  <button class="btn sm" id="pal-merge-apply">量化合并</button>
+                </div>
+                <pre class="log mono small" id="pal-tools-log"></pre>
+              </div>
+              <!-- 调色板动画（循环预览 + art.ini 导出） -->
+              <div class="panel pal-anim" id="pal-anim-panel">
+                <div class="panel-head">
+                  <h3>调色板动画
+                    <span class="hint-inline" id="pal-anim-hint">颜色区间旋转预览 · 导出 art.ini 段</span>
+                  </h3>
+                  <div class="panel-head-actions">
+                    <button class="btn sm" id="pal-anim-auto" title="扫描当前色盘，找出最像动画色带的单调渐变段">自动识别</button>
+                    <button class="btn sm primary" id="pal-anim-play">播放</button>
+                  </div>
+                </div>
+                <div class="ops-grid">
+                  <label class="ops-item"><span>起始索引</span><input type="number" id="pal-anim-start" min="0" max="255" value="1" /></label>
+                  <label class="ops-item"><span>长度</span><input type="number" id="pal-anim-length" min="2" max="256" value="16" /></label>
+                  <label class="ops-item"><span>速度(ms)</span><input type="number" id="pal-anim-speed" min="16" max="10000" step="10" value="80" /></label>
+                  <label class="ops-item"><span>方向</span>
+                    <select class="select" id="pal-anim-dir">
+                      <option value="forward">正向</option>
+                      <option value="reverse">反向</option>
+                      <option value="pingpong">往返</option>
+                    </select>
+                  </label>
+                  <div class="ops-item"><span>进度</span><b class="mono" id="pal-anim-frame">帧 0 / 16</b></div>
+                </div>
+                <div class="pal-strip big anim-strip" id="pal-anim-strip" title="高亮框 = 参与循环的索引区间"></div>
+                <div class="ops-grid">
+                  <label class="ops-item"><span>art.ini 段名</span><input type="text" id="pal-anim-section" value="MYANIM" /></label>
+                  <label class="ops-item"><span>Palette=（可空）</span><input type="text" id="pal-anim-palettefile" placeholder="MYANIM.PAL" /></label>
+                  <button class="btn primary" id="pal-anim-export" title="导出引擎真正识别的 Palette/Rate 键，动画参数写成可回读的注释">导出 art.ini</button>
+                </div>
+                <p class="hint">原版 RA2/YR 没有调色板循环 INI 参数：这里的「动画」是本工具的创作元数据，用于预览与生成多帧 SHP；导出的 art.ini 只写真实键，参数以 <code>; @palette-animation</code> 注释保存。</p>
+                <pre class="log mono" id="pal-anim-log"></pre>
+              </div>
+
+              <!-- 批量调色（亮度/对比度/饱和/色相/伽马） -->
+              <div class="panel pal-ops" id="pal-ops-panel">
+                <div class="panel-head">
+                  <h3>批量调色 <span class="hint-inline">作用到当前编辑中的色盘（未保存）</span></h3>
+                  <div class="panel-head-actions">
+                    <button class="btn sm" id="pal-op-undo" title="退回批量调色前的颜色">撤销</button>
+                    <button class="btn sm primary" id="pal-op-apply">应用</button>
+                  </div>
+                </div>
+                <div class="ops-grid">
+                  <label class="ops-item wide"><span>亮度</span><input type="range" id="pal-op-brightness" min="-100" max="100" value="0" /><b class="mono" id="pal-op-brightness-val">0</b></label>
+                  <label class="ops-item wide"><span>对比度</span><input type="range" id="pal-op-contrast" min="-100" max="100" value="0" /><b class="mono" id="pal-op-contrast-val">0</b></label>
+                  <label class="ops-item wide"><span>饱和度</span><input type="range" id="pal-op-saturation" min="-100" max="100" value="0" /><b class="mono" id="pal-op-saturation-val">0</b></label>
+                  <label class="ops-item wide"><span>色相°</span><input type="range" id="pal-op-hue" min="-180" max="180" value="0" /><b class="mono" id="pal-op-hue-val">0</b></label>
+                  <label class="ops-item wide"><span>伽马</span><input type="range" id="pal-op-gamma" min="20" max="300" value="100" /><b class="mono" id="pal-op-gamma-val">1.00</b></label>
+                </div>
+                <div class="ops-grid">
+                  <label class="ops-item"><span>起始索引</span><input type="number" id="pal-op-start" min="0" max="255" value="0" /></label>
+                  <label class="ops-item"><span>结束索引</span><input type="number" id="pal-op-end" min="0" max="255" value="255" /></label>
+                  <label class="chk" style="align-self:flex-end"><input type="checkbox" id="pal-op-skip0" checked /> 跳过索引 0（透明色）</label>
+                </div>
+                <pre class="log mono" id="pal-op-log"></pre>
+              </div>
+            </div>
+            <div class="pal-edit panel">
+              <h3>选中色 #<span id="pal-sel-idx" class="mono">0</span></h3>
+              <div class="pal-preview" id="pal-sel-preview"></div>
+              <div class="hex mono" id="pal-sel-hex">#000000</div>
+              <div class="slider-row"><label>R</label><input type="range" id="pal-r" min="0" max="63" value="0" /><span class="mono" id="pal-r-val">0</span></div>
+              <div class="slider-row"><label>G</label><input type="range" id="pal-g" min="0" max="63" value="0" /><span class="mono" id="pal-g-val">0</span></div>
+              <div class="slider-row"><label>B</label><input type="range" id="pal-b" min="0" max="63" value="0" /><span class="mono" id="pal-b-val">0</span></div>
+              <div class="btn-grid">
+                <button class="btn" id="pal-pick-to-brush">设为 SHP 画笔色</button>
+                <button class="btn" id="pal-copy-hex">复制 HEX</button>
+                <button class="btn" id="pal-restore">撤销本索引修改</button>
+              </div>
+              <h3>说明</h3>
+              <p class="hint">Westwood PAL：256 色 × 3 字节（R,G,B，每分量 6bit / 0–63）。索引 0 在 SHP 渲染中表示透明。</p>
+              <pre class="log mono" id="pal-log"></pre>
+            </div>
+          </div>
+          <div class="statusbar" id="pal-status">就绪</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MIX 容器 ==================== -->
+    <section class="view" id="view-mix">
+      <div class="editor-layout two-col">
+        <aside class="side-panel">
+          <div class="side-head"><h3>MIX 文件</h3></div>
+          <div id="mix-browser" class="browser-host"></div>
+        </aside>
+
+        <div class="editor-main">
+          <div class="toolbar">
+            <div class="tb-group">
+              <span class="lbl">容器</span>
+              <span class="mono ellipsis" id="mix-path-label">未选择</span>
+            </div>
+            <div class="tb-group tb-right">
+              <button class="btn primary" id="mix-parse">解析容器</button>
+              <button class="btn" id="mix-extract">提取全部</button>
+              <button class="btn" id="mix-create" title="把某个目录下的素材打包成新的 MIX">打包 MIX</button>
+            </div>
+          </div>
+          <div class="mix-body">
+            <div class="panel" id="mix-summary">
+              <h3>容器摘要</h3>
+              <div class="hint">选择左侧一个 .mix 文件后点「解析容器」。<br />/api/mix/info 由后端 format-mix 实现，未就绪时会在这里给出提示。</div>
+            </div>
+            <div class="table-wrap">
+              <table class="dt" id="mix-table">
+                <thead>
+                  <tr><th>#</th><th>ID</th><th>偏移</th><th>大小</th><th>文件名</th></tr>
+                </thead>
+                <tbody><tr><td colspan="5" class="dim">尚未解析</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <pre class="log mono" id="mix-log"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 渲染出图 ==================== -->
+    <section class="view" id="view-render">
+      <div class="render-layout">
+        <div class="panel render-form">
+          <h3>渲染参数</h3>
+          <div class="panel panel-sub">
+          <h4>SHP 8 方向工具</h4>
+          <p class="hint">渲染出图是给 VXL 用的；已有 SHP 想检查/拆分方向时用这里。</p>
+          <div class="toolbar">
+            <input type="text" id="render-shp-path" class="input grow" placeholder="SHP 路径（如 out/ui-8dir.shp）" />
+            <input type="number" id="render-shp-perdir" class="input sm" placeholder="每方向帧数" style="width:110px" />
+            <button class="btn sm" id="render-shp-split">拆成 8 方向 PNG</button>
+          </div>
+        </div>
+        <label class="field"><span>VXL 模型</span><select class="select" id="render-vxl"></select></label>
+          <label class="field"><span>HVA 动画（可选）</span><select class="select" id="render-hva"></select></label>
+          <label class="field"><span>VPL 光照（可选）</span><select class="select" id="render-vpl"></select></label>
+          <label class="field"><span>调色板</span><select class="select" id="render-pal"></select></label>
+          <div class="field-row">
+            <label class="field"><span>动画帧</span><input class="input" id="render-frame" type="number" value="0" min="0" /></label>
+            <label class="field"><span>缩放</span><select class="select" id="render-scale">
+              <option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option><option value="4">4x</option>
+            </select></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>单方向</span><select class="select" id="render-direction"></select></label>
+            <label class="field"><span>输出 SHP 路径</span><input class="input" id="render-out" value="out/vxl-8dir.shp" /></label>
+          </div>
+          <div class="btn-grid">
+            <button class="btn primary" id="render-one">渲染当前方向</button>
+            <button class="btn" id="render-eight">渲染 8 方向</button>
+            <button class="btn" id="render-export">导出 8 方向 SHP</button>
+            <button class="btn" id="render-export-png">导出 PNG 序列</button>
+            <button class="btn" id="render-art-ini" title="根据当前 VXL 生成 art(md).ini 单位段">生成 art.ini</button>
+            <button class="btn" id="render-anim" title="把 VXL+HVA 的每一帧渲染成 8 方向，合成一个动画 SHP">渲染动画序列</button>
+            <button class="btn" id="render-anim-ini" title="生成 art.ini 动画段（Translucency / AlphaImage / CustomPalette）">生成动画段</button>
+            <button class="btn" id="render-reveal">打开输出文件夹</button>
+          </div>
+          <div class="hint" style="margin-top:8px;line-height:1.7">
+            <b>输出说明（两条路线别混）</b><br />
+            · <b>2D 单位（SHP 路线）</b>：导出的 <span class="mono">.shp</span> 是游戏可直接使用的 8 方向帧素材，
+            拷到游戏目录即可用；VXL / HVA 只是渲染来源，不参与游戏。<br />
+            · <b>3D 单位（VXL + HVA 路线）</b>：游戏要 <span class="mono">同名.vxl</span> +
+            <span class="mono">同名.hva</span> 两个文件一起放（游戏目录或打进 MIX）。在 VXL 页点
+            <b>「导出 HVA」</b> 生成配套文件；本页渲染出的 SHP 只用于预览 / 2D 用途。<br />
+            保存位置：相对路径基于程序根目录（打包版为 <span class="mono">resources/app/out/</span>）；
+            导出成功后点「打开输出文件夹」可直达。
+          </div>
+          <pre class="log mono" id="render-log"></pre>
+        </div>
+
+        <div class="panel render-preview">
+          <h3>预览 <span class="hint-inline" id="render-hint">—</span></h3>
+          <div class="dir-grid" id="render-dirs"></div>
+          <div class="render-main" id="render-main">
+            <div class="hint">渲染结果显示区。<br />选择左侧参数后点「渲染当前方向」或「渲染 8 方向」。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 全局提示 -->
+  <div class="toasts" id="toasts"></div>
+
+  <!-- 脚本按依赖顺序加载（普通脚本，无构建步骤） -->
+  <script src="/js/codec.js?v=111"></script>
+  <script src="/js/util.js?v=111"></script>
+  <script src="/js/i18n.js?v=111"></script>
+  <script src="/js/settings.js?v=111"></script>
+  <script src="/js/view-gestures.js?v=111"></script>
+  <script src="/js/api.js?v=111"></script>
+  <script src="/js/browser.js?v=111"></script>
+  <script src="/js/drag-drop.js?v=111"></script>
+  <script src="/js/dashboard.js?v=111"></script>
+  <script src="/js/pal-editor.js?v=111"></script>
+  <script src="/js/pal-anim.js?v=111"></script>
+  <script src="/js/shp-editor.js?v=111"></script>
+  <script src="/js/vxl-viewer.js?v=111"></script>
+  <script src="/js/hva-editor.js?v=111"></script>
+  <script src="/js/mix-browser.js?v=111"></script>
+  <script src="/js/render-panel.js?v=111"></script>
+  <script src="/js/tmp-maker.js?v=111"></script>
+  <script src="/js/skeleton-maker.js?v=111"></script>
+  <script src="/js/activity-panel.js?v=111"></script>
+  <script src="/js/ai-assistant.js?v=111"></script>
+  <script src="/js/style-maker.js?v=111"></script>
+  <script src="/js/cameo-maker.js?v=111"></script>
+  <script src="/js/app.js?v=111"></script>
+  <!-- 使用前说明（首次启动显示，可勾选不再显示） -->
+  <div class="notice-overlay hidden" id="notice-overlay">
+    <div class="notice-box">
+      <div class="notice-title">使用前说明</div>
+      <div class="notice-body">
+        <p>本工具旨在<strong>便捷化红警2的素材创作流程</strong>，不具备专业的素材修改体系。</p>
+        <p>如若需要更详细的功能，请使用其他专业软件。</p>
+      </div>
+      <label class="notice-check">
+        <input type="checkbox" id="notice-dont-show">
+        <span>勾选此框，下次打开将不显示本说明</span>
+      </label>
+      <div class="notice-actions">
+        <button class="btn ghost" id="notice-close">我不明白（退出）</button>
+        <button class="btn primary" id="notice-enter">我明白（进入）</button>
+      </div>
+    </div>
+  </div></body>
+</html>

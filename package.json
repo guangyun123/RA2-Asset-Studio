@@ -1,0 +1,77 @@
+{
+  "name": "ra2-asset-studio",
+  "version": "0.2.0",
+  "private": false,
+  "description": "红警2素材工坊 - RA2/YR 素材制作平台（SHP/VXL/HVA/VPL/PAL/MIX/TMP + Web UI + MCP + 桌面版）",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "electron/bootstrap.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/cli.js",
+    "web": "node dist/src/cli.js web",
+    "mcp": "node dist/src/cli.js mcp",
+    "desktop": "node scripts/desktop.js",
+    "desktop:pack": "electron-builder --win portable",
+    "test": "node scripts/run-tests.js",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "electron": "^45.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "build": {
+    "appId": "com.ra2.assetstudio",
+    "productName": "红警2素材工坊",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "web/**/*",
+      "electron/**/*",
+      "package.json",
+      "README.md",
+      "docs/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "RA2-Asset-Studio-${version}.exe"
+    }
+  },
+  "author": "GuangYun",
+  "keywords": [
+    "ra2",
+    "red-alert-2",
+    "yuri-revenge",
+    "mental-omega",
+    "shp",
+    "vxl",
+    "hva",
+    "pal",
+    "mix",
+    "tmp",
+    "mcp",
+    "game-asset",
+    "editor"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/你的用户名/RA2-Asset-Studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/你的用户名/RA2-Asset-Studio/issues"
+  },
+  "homepage": "https://github.com/你的用户名/RA2-Asset-Studio#readme"
+}

@@ -1,0 +1,137 @@
+/**
+ * 便携版打包脚本（不依赖 electron-builder）
+ *
+ * 产物：release/RA2-Asset-Studio/
+ *   ├── electron.exe          ← 双击启动
+ *   ├── *.dll / *.pak ...     ← Electron 运行时
+ *   ├── resources/app/        ← 应用代码（dist/web/electron/docs）
+ *   └── 启动说明.txt
+ *
+ * 用法：node scripts/pack-desktop.js
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const OUT = path.join(ROOT, 'release', 'RA2-Asset-Studio');
+const ELECTRON_DIST = path.join(ROOT, 'node_modules', 'electron', 'dist');
+const APP_DIR = path.join(OUT, 'resources', 'app');
+
+function copyDir(src, dst, skip = []) {
+  if (!fs.existsSync(src)) return;
+  fs.mkdirSync(dst, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    if (skip.includes(entry.name)) continue;
+    const s = path.join(src, entry.name);
+    const d = path.join(dst, entry.name);
+    if (entry.isDirectory()) copyDir(s, d, skip);
+    else if (entry.isFile()) fs.copyFileSync(s, d);
+  }
+}
+
+function sizeOf(dir) {
+  let total = 0;
+  const walk = (p) => {
+    for (const e of fs.readdirSync(p, { withFileTypes: true })) {
+      const full = path.join(p, e.name);
+      if (e.isDirectory()) walk(full);
+      else total += fs.statSync(full).size;
+    }
+  };
+  walk(dir);
+  return total;
+}
+
+function main() {
+  if (!fs.existsSync(path.join(ELECTRON_DIST, 'electron.exe'))) {
+    console.error('未找到 Electron 运行时，请先安装：cmd /c "npm install"，并确保 node_modules/electron/dist 完整。');
+    console.error('如缺失可执行：node node_modules/electron/install.js');
+    process.exit(1);
+  }
+  if (!fs.existsSync(path.join(ROOT, 'dist', 'src', 'cli.js'))) {
+    console.error('未找到编译产物 dist/，请先执行：npx tsc -p tsconfig.json');
+    process.exit(1);
+  }
+
+  console.log('清理旧产物...');
+  fs.rmSync(OUT, { recursive: true, force: true });
+
+  console.log('复制 Electron 运行时...');
+  copyDir(ELECTRON_DIST, OUT);
+
+  // 移除默认应用壳，避免解析歧义
+  const defaultApp = path.join(OUT, 'resources', 'default_app.asar');
+  if (fs.existsSync(defaultApp)) fs.rmSync(defaultApp, { force: true });
+
+  console.log('复制应用代码...');
+  copyDir(path.join(ROOT, 'dist'), path.join(APP_DIR, 'dist'), ['test']); // 测试产物不打包
+  copyDir(path.join(ROOT, 'web'), path.join(APP_DIR, 'web'));
+  copyDir(path.join(ROOT, 'electron'), path.join(APP_DIR, 'electron'));
+  copyDir(path.join(ROOT, 'docs'), path.join(APP_DIR, 'docs'));
+// 开发/维护脚本随包（make-fixtures 等需要 Node 运行，供高级用户参考）
+copyDir(path.join(ROOT, 'scripts'), path.join(APP_DIR, 'scripts'));
+  fs.copyFileSync(path.join(ROOT, 'README.md'), path.join(APP_DIR, 'README.md'));
+// 开源材料随包分发（许可证 + 路线图）
+if (fs.existsSync(path.join(ROOT, 'LICENSE'))) {
+  fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(APP_DIR, 'LICENSE'));
+}
+
+  // 精简运行时 package.json
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const runtimePkg = {
+    name: pkg.name,
+    version: pkg.version,
+    description: pkg.description,
+    main: 'electron/bootstrap.js',
+    type: pkg.type,
+  };
+  fs.writeFileSync(path.join(APP_DIR, 'package.json'), JSON.stringify(runtimePkg, null, 2));
+
+  // 启动说明
+  const readme = `红警2素材工坊 RA2 Asset Studio ${pkg.version}
+================================================
+
+【推荐启动方式】
+  双击 "启动桌面版.cmd"（或桌面快捷方式"红警2素材工坊"）。
+
+  原因：本机若设置了环境变量 ELECTRON_RUN_AS_NODE=1（部分开发工具会设置），
+  直接双击 electron.exe 会让它以纯 Node 模式运行而立即退出。
+  "启动桌面版.cmd" 会先清除该变量再启动，任何环境下都能正常打开。
+
+【其他信息】
+  1. 桌面版自带本地服务（随机空闲端口），无需联网。
+  2. 首次启动若提示安全警告，选择"更多信息 → 仍要运行"。
+  3. 素材样本默认从以下位置读取：
+     - 程序目录下 resources/app/test/fixtures（内置样本）
+     - D:\\xlzj\\Mental Omega   3（本机游戏目录，若存在）
+  4. 如需 MCP 服务（让 AI 创作素材），请使用源码目录：node dist/src/cli.js mcp
+
+目录说明：
+  resources/app/dist    格式引擎与 HTTP/MCP 服务（编译产物）
+  resources/app/web     Web UI 前端
+  resources/app/docs    格式规格与逆向报告
+`;
+  fs.writeFileSync(path.join(OUT, '启动说明.txt'), readme, 'utf8');
+
+  // 专用启动器（清除 ELECTRON_RUN_AS_NODE，规避 Node 模式）
+  const launcher = `@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+set ELECTRON_RUN_AS_NODE=
+start "" "electron.exe"
+`;
+  fs.writeFileSync(path.join(OUT, '启动桌面版.cmd'), launcher, 'utf8');
+
+  // 可选：复制测试样本（小文件），方便开箱即用
+  const fixtures = path.join(ROOT, 'test', 'fixtures');
+  if (fs.existsSync(fixtures)) {
+    copyDir(fixtures, path.join(APP_DIR, 'test', 'fixtures'));
+  }
+
+  const size = sizeOf(OUT);
+  console.log(`\n打包完成: ${OUT}`);
+  console.log(`总大小: ${(size / 1024 / 1024).toFixed(1)} MB`);
+  console.log(`启动: ${path.join(OUT, 'electron.exe')}`);
+}
+
+main();
