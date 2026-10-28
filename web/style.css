@@ -915,3 +915,21 @@ h4 { font-size: 12px; margin: 0 0 6px; color: var(--text); font-weight: 600; }
 .ai-session-del:hover { background: rgba(248,81,73,.2); color: #f85149; }
 .ai-session-empty { padding: 20px; text-align: center; color: var(--muted); font-size: 12px; }
 .ai-panel { position: fixed; }
+
+/* 转盘预览画布 */
+.vxl-tt-wrap {
+  margin: 6px 0 8px;
+  background: #141414;
+  border: 1px solid #2a2a2a;
+  border-radius: 6px;
+  padding: 6px;
+  overflow: auto;
+}
+.vxl-tt-wrap canvas {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}

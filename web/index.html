@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>红警2素材工坊 · RA2 Asset Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1117'/%3E%3Cpath d='M16 5l8 11-8 11-8-11z' fill='%2358a6ff'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/style.css?v=134" />
+  <link rel="stylesheet" href="/style.css?v=135" />
 </head>
 <body>
   <!-- ===== 顶栏：品牌 / 当前文件 / 连接状态 ===== -->
@@ -339,6 +339,17 @@
               <h3>8 方向预览</h3>
               <div class="dir-grid" id="vxl-dirs"></div>
               <div class="hint" id="vxl-dir-hint">点击右上角「后端渲染 8 方向」生成预览；左侧三个切片视图无需后端即可查看。</div>
+
+              <h3>转盘预览 <span class="mono dim" id="vxl-tt-hint">8×8 = 64 个视角</span></h3>
+              <div class="tb-group">
+                <button class="btn sm" id="vxl-tt-run" title="渲染 8 个方位 × 8 个俯仰角，拼成转盘网格（约 10 秒）">渲染转盘</button>
+                <label class="chk"><input type="checkbox" id="vxl-tt-shadow" /> 影子</label>
+                <span class="mono dim" id="vxl-tt-status"></span>
+              </div>
+              <div class="vxl-tt-wrap">
+                <canvas id="vxl-turntable" width="640" height="440"></canvas>
+              </div>
+              <div class="hint">第一行 = 平视，越往下俯仰角越大。悬停格子看方位/角度；点击格子把该视角放大到上面的「3D 预览」。</div>
               <h3>节信息</h3>
               <table class="kv" id="vxl-section-info">
                 <tbody><tr><td class="k">状态</td><td class="v">未加载</td></tr></tbody>
@@ -944,29 +955,29 @@
   <div class="toasts" id="toasts"></div>
 
   <!-- 脚本按依赖顺序加载（普通脚本，无构建步骤） -->
-  <script src="/js/codec.js?v=134"></script>
-  <script src="/js/util.js?v=134"></script>
-  <script src="/js/i18n.js?v=134"></script>
-  <script src="/js/settings.js?v=134"></script>
-  <script src="/js/view-gestures.js?v=134"></script>
-  <script src="/js/api.js?v=134"></script>
-  <script src="/js/browser.js?v=134"></script>
-  <script src="/js/drag-drop.js?v=134"></script>
-  <script src="/js/dashboard.js?v=134"></script>
-  <script src="/js/pal-editor.js?v=134"></script>
-  <script src="/js/pal-anim.js?v=134"></script>
-  <script src="/js/shp-editor.js?v=134"></script>
-  <script src="/js/vxl-viewer.js?v=134"></script>
-  <script src="/js/hva-editor.js?v=134"></script>
-  <script src="/js/mix-browser.js?v=134"></script>
-  <script src="/js/render-panel.js?v=134"></script>
-  <script src="/js/tmp-maker.js?v=134"></script>
-  <script src="/js/skeleton-maker.js?v=134"></script>
-  <script src="/js/activity-panel.js?v=134"></script>
-  <script src="/js/ai-assistant.js?v=134"></script>
-  <script src="/js/style-maker.js?v=134"></script>
-  <script src="/js/cameo-maker.js?v=134"></script>
-  <script src="/js/app.js?v=134"></script>
+  <script src="/js/codec.js?v=135"></script>
+  <script src="/js/util.js?v=135"></script>
+  <script src="/js/i18n.js?v=135"></script>
+  <script src="/js/settings.js?v=135"></script>
+  <script src="/js/view-gestures.js?v=135"></script>
+  <script src="/js/api.js?v=135"></script>
+  <script src="/js/browser.js?v=135"></script>
+  <script src="/js/drag-drop.js?v=135"></script>
+  <script src="/js/dashboard.js?v=135"></script>
+  <script src="/js/pal-editor.js?v=135"></script>
+  <script src="/js/pal-anim.js?v=135"></script>
+  <script src="/js/shp-editor.js?v=135"></script>
+  <script src="/js/vxl-viewer.js?v=135"></script>
+  <script src="/js/hva-editor.js?v=135"></script>
+  <script src="/js/mix-browser.js?v=135"></script>
+  <script src="/js/render-panel.js?v=135"></script>
+  <script src="/js/tmp-maker.js?v=135"></script>
+  <script src="/js/skeleton-maker.js?v=135"></script>
+  <script src="/js/activity-panel.js?v=135"></script>
+  <script src="/js/ai-assistant.js?v=135"></script>
+  <script src="/js/style-maker.js?v=135"></script>
+  <script src="/js/cameo-maker.js?v=135"></script>
+  <script src="/js/app.js?v=135"></script>
   <!-- 使用前说明（首次启动显示，可勾选不再显示） -->
   <div class="notice-overlay hidden" id="notice-overlay">
     <div class="notice-box">

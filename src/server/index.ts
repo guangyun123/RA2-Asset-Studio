@@ -347,6 +347,85 @@ export const OUT_SUBDIRS = [
   'user-image',
 ] as const;
 
+/**
+ * 首次启动时在 out/pal 里生成几个基础调色板。
+ *
+ * 背景：调色板下拉只扫「用户配置的目录 / out/pal / 游戏目录 / 自带样本」，
+ * 全新解压的包一个 .pal 都没有 → 下拉显示「（未发现 .pal 文件）」。
+ * 这里放 3 个起步用的（灰阶 / 彩虹 / RA2 经典），用户第一眼就有东西可选。
+ * 已有文件不覆盖。
+ */
+export function ensureStarterPalettes(): void {
+  const dir = join(PROJECT_ROOT, 'out', 'pal');
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch {
+    return;
+  }
+  const specs: Array<{ name: string; build: () => Uint8Array }> = [
+    {
+      name: 'starter-grayscale.pal',
+      build: () => {
+        const raw = new Uint8Array(768);
+        for (let i = 0; i < 256; i++) {
+          const v = Math.round((i / 255) * 63);
+          raw[i * 3] = v; raw[i * 3 + 1] = v; raw[i * 3 + 2] = v;
+        }
+        return raw;
+      },
+    },
+    {
+      name: 'starter-rainbow.pal',
+      build: () => {
+        const raw = new Uint8Array(768);
+        for (let i = 0; i < 256; i++) {
+          const h = (i / 256) * 6;
+          const c = 63;
+          const x = Math.round(c * (1 - Math.abs((h % 2) - 1)));
+          let r = 0, g = 0, b = 0;
+          if (h < 1) { r = c; g = x; }
+          else if (h < 2) { r = x; g = c; }
+          else if (h < 3) { g = c; b = x; }
+          else if (h < 4) { g = x; b = c; }
+          else if (h < 5) { r = x; b = c; }
+          else { r = c; b = x; }
+          raw[i * 3] = r; raw[i * 3 + 1] = g; raw[i * 3 + 2] = b;
+        }
+        return raw;
+      },
+    },
+    {
+      name: 'starter-ra2.pal',
+      build: () => {
+        const raw = new Uint8Array(768);
+        const common: Array<[number, number, number]> = [
+          [0, 0, 0], [63, 63, 63], [63, 0, 0], [0, 63, 0],
+          [0, 0, 63], [63, 63, 0], [63, 0, 63], [0, 63, 63],
+          [31, 31, 31], [47, 47, 47], [15, 15, 15], [63, 31, 0],
+          [31, 63, 0], [0, 31, 63], [47, 0, 31], [31, 15, 0],
+        ];
+        common.forEach((c, i) => {
+          raw[i * 3] = c[0]; raw[i * 3 + 1] = c[1]; raw[i * 3 + 2] = c[2];
+        });
+        for (let i = 16; i < 256; i++) {
+          const v = Math.round(((i - 16) / 239) * 63);
+          raw[i * 3] = v; raw[i * 3 + 1] = v; raw[i * 3 + 2] = v;
+        }
+        return raw;
+      },
+    },
+  ];
+  for (const spec of specs) {
+    const file = join(dir, spec.name);
+    try {
+      if (existsSync(file)) continue;
+      writeFileSync(file, spec.build());
+    } catch {
+      /* 忽略 */
+    }
+  }
+}
+
 /** 预建 out/ 的功能子目录（幂等，失败不抛） */
 export function ensureOutDirs(): void {
   for (const sub of OUT_SUBDIRS) {
@@ -1339,13 +1418,41 @@ const api: Record<string, Handler> = {
     sendJson(ctx.res, 200, { path: p, colors: pal.rgb6.map(([r, g, b]) => ({ r, g, b })) });
   },
   'GET /api/pal/builtin': (ctx) => {
-    const palettes: Array<{ name: string; path: string }> = [];
-    for (const dir of ctx.config.paletteDirs) {
-      if (!existsSync(dir)) continue;
-      walkFiles(dir, (f) => {
-        if (f.toLowerCase().endsWith('.pal')) palettes.push({ name: basename(f), path: f });
-      }, 2);
+    const palettes: Array<{ name: string; path: string; source: string }> = [];
+    const seen = new Set<string>();
+
+    const add = (f: string, source: string) => {
+      if (!f.toLowerCase().endsWith('.pal')) return;
+      const key = f.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      palettes.push({ name: basename(f), path: f, source });
+    };
+
+    // 1) 用户配置的调色板目录
+    for (const dir of ctx.config.paletteDirs || []) {
+      if (!dir || !existsSync(dir)) continue;
+      walkFiles(dir, (f) => add(f, 'paletteDirs'), 2);
     }
+
+    // 2) 工具自己的产出目录（out/pal）——用户在这个软件里新建/保存的调色板都在这
+    const ownPalDir = join(PROJECT_ROOT, 'out', 'pal');
+    if (existsSync(ownPalDir)) {
+      walkFiles(ownPalDir, (f) => add(f, 'out'), 2);
+    }
+
+    // 3) 游戏目录（红警2 / Mental Omega 根目录下通常有一堆 .pal）
+    const gameDir = ctx.config.gameDir;
+    if (gameDir && existsSync(gameDir)) {
+      walkFiles(gameDir, (f) => add(f, 'gameDir'), 1);
+    }
+
+    // 4) 工具自带的样本调色板（test/fixtures/unittem.pal 等）
+    const fixtureDir = join(PROJECT_ROOT, 'test', 'fixtures');
+    if (existsSync(fixtureDir)) {
+      walkFiles(fixtureDir, (f) => add(f, 'builtin'), 0);
+    }
+
     sendJson(ctx.res, 200, { palettes });
   },
 
@@ -3984,13 +4091,33 @@ const api: Record<string, Handler> = {
   },
   'POST /api/scan': (ctx) => {
     const kinds: Record<string, string[]> = { shp: [], vxl: [], hva: [], pal: [], mix: [], vpl: [] };
-    for (const dir of ctx.config.sampleDirs) {
-      if (!existsSync(dir)) continue;
+    const seen = new Set<string>();
+
+    const collect = (dir: string, depth: number) => {
+      if (!dir || !existsSync(dir)) return;
       walkFiles(dir, (f) => {
         const ext = extname(f).toLowerCase().slice(1);
-        if (kinds[ext]) kinds[ext].push(f);
-      }, 3);
-    }
+        if (!kinds[ext]) return;
+        const key = f.toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        kinds[ext].push(f);
+      }, depth);
+    };
+
+    // 1) 用户配置的素材目录
+    for (const dir of ctx.config.sampleDirs || []) collect(dir, 3);
+
+    // 2) 工具自己的产出目录（out/ 下按功能分的子目录）——用户导出的 SHP/VXL 都在这
+    const outRoot = join(PROJECT_ROOT, 'out');
+    if (existsSync(outRoot)) collect(outRoot, 2);
+
+    // 3) 游戏目录（红警2 / Mental Omega 根目录）
+    collect(ctx.config.gameDir || '', 1);
+
+    // 4) 自带样本（开发版有 test/fixtures，打包版没有）
+    collect(join(PROJECT_ROOT, 'test', 'fixtures'), 1);
+
     for (const k of Object.keys(kinds)) kinds[k] = kinds[k].slice(0, 200);
     sendJson(ctx.res, 200, { samples: kinds });
   },
@@ -4200,8 +4327,9 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): boolean {
 // 服务启动
 // ---------------------------------------------------------------------------
 export function startServer(port: number, config: ServerConfig): Promise<{ port: number }> {
-  // 启动即建好 out/ 的分类子目录
+  // 启动即建好 out/ 的分类子目录，并放几个起步调色板
   ensureOutDirs();
+  ensureStarterPalettes();
   const server = createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');

@@ -202,6 +202,12 @@
     bindSlider(D.x, 'yz', D.xLabel);
 
     if (D.render8) D.render8.addEventListener('click', renderEightDirs);
+    const ttBtn = U.el('vxl-tt-run');
+    if (ttBtn) ttBtn.addEventListener('click', renderTurntable);
+    const ttShadow = U.el('vxl-tt-shadow');
+    if (ttShadow) ttShadow.addEventListener('change', function () {
+      U.log(D.log, ttShadow.checked ? '转盘：影子模式（不计算光照）' : '转盘：正常光照', '');
+    });
     // 所属色下拉（调色板 16~31 → 玩家色）
     (function initHouseColor() {
       const houseSel = U.el('vxl-house-color');
@@ -1770,6 +1776,117 @@
     RA2.shortcuts.on('view.zoomIn', function () { if (!vxlActive()) return false; stepZoom(1); return true; });
     RA2.shortcuts.on('view.zoomOut', function () { if (!vxlActive()) return false; stepZoom(-1); return true; });
     RA2.shortcuts.on('tool.brush', function () { if (!vxlActive()) return false; const b = document.getElementById('vxl-brush'); if (b) { b.click(); return true; } return false; });
+  }
+
+  // ---------------- 转盘预览（8 方位 × 8 俯仰） ----------------
+  const TT_DIRS = ['S', 'SW', 'W', 'NW', 'N', 'NE', 'E', 'SE'];
+  const TT_PITCHES = [-45, -32, -19, -6, 6, 19, 32, 45];
+  let ttBusy = false;
+
+  async function renderTurntable() {
+    if (ttBusy) return;
+    const btn = U.el('vxl-tt-run');
+    const status = U.el('vxl-tt-status');
+    const cv = U.el('vxl-turntable');
+    if (!V.path) { U.toast('先选择 VXL 文件', 'err'); return; }
+    if (!cv) return;
+
+    ttBusy = true;
+    U.busy(btn, true, '渲染中…');
+    const ctx = cv.getContext('2d');
+    const CELL_W = Math.floor(cv.width / 8);
+    const CELL_H = Math.floor(cv.height / 8);
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.imageSmoothingEnabled = false;
+
+    let done = 0;
+    const total = 64;
+    const shadow = U.el('vxl-tt-shadow') && U.el('vxl-tt-shadow').checked;
+    V.ttCells = [];
+
+    for (let pi = 0; pi < TT_PITCHES.length; pi++) {
+      for (let d = 0; d < 8; d++) {
+        if (status) status.textContent = (++done) + '/' + total;
+        try {
+          const blob = await api.postBlob('/api/vxl/render', {
+            path: V.path,
+            direction: d,
+            pitch: TT_PITCHES[pi],
+            scale: 1,
+            palettePath: RA2.state.palettePath || undefined,
+            houseColor: V.houseColor,
+            customRgb: V.customRgb,
+            shade: !shadow,
+          }, { timeoutMs: 30000 });
+          const url = URL.createObjectURL(blob);
+          const img = await new Promise((res, rej) => {
+            const im = new Image();
+            im.onload = () => res(im);
+            im.onerror = rej;
+            im.src = url;
+          });
+          // 居中画进格子
+          const x = d * CELL_W;
+          const y = pi * CELL_H;
+          const s = Math.min((CELL_W - 4) / img.width, (CELL_H - 4) / img.height, 1);
+          const w = Math.max(1, Math.round(img.width * s));
+          const h2 = Math.max(1, Math.round(img.height * s));
+          ctx.drawImage(img, x + (CELL_W - w) / 2, y + (CELL_H - h2) / 2, w, h2);
+          URL.revokeObjectURL(url);
+          V.ttCells.push({ pi, d, x, y, w: CELL_W, h: CELL_H, pitch: TT_PITCHES[pi], dir: TT_DIRS[d] });
+        } catch (e) {
+          const x = d * CELL_W, y = pi * CELL_H;
+          ctx.fillStyle = '#3a2020';
+          ctx.fillRect(x + 1, y + 1, CELL_W - 2, CELL_H - 2);
+        }
+      }
+      // 每行画完刷一次，方便看进度
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 1;
+      for (let k = 0; k <= pi + 1; k++) {
+        ctx.beginPath();
+        ctx.moveTo(0, k * CELL_H);
+        ctx.lineTo(cv.width, k * CELL_H);
+        ctx.stroke();
+      }
+    }
+
+    // 网格线
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 1;
+    for (let k = 0; k <= 8; k++) {
+      ctx.beginPath();
+      ctx.moveTo(0, k * CELL_H);
+      ctx.lineTo(cv.width, k * CELL_H);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * CELL_W, 0);
+      ctx.lineTo(k * CELL_W, cv.height);
+      ctx.stroke();
+    }
+
+    if (status) status.textContent = shadow ? '完成（影子）' : '完成';
+    U.busy(btn, false);
+    U.log(D.log, '转盘渲染完成：8 方位 × 8 俯仰 = 64 帧', 'ok');
+    ttBusy = false;
+
+    // 悬停提示 + 点击放大
+    cv.onmousemove = function (ev) {
+      const r = cv.getBoundingClientRect();
+      const cx = Math.floor(((ev.clientX - r.left) / r.width) * cv.width / CELL_W);
+      const cy = Math.floor(((ev.clientY - r.top) / r.height) * cv.height / CELL_H);
+      const cell = (V.ttCells || []).find((c) => c.pi === cy && c.d === cx);
+      cv.title = cell ? ('方位 ' + cell.dir + ' · 俯仰 ' + cell.pitch + '°') : '';
+    };
+    cv.onclick = function () {
+      const m = cv.title.match(/方位 (\w+) · 俯仰 (-?\d+)/);
+      if (!m) return;
+      const dirIdx = TT_DIRS.indexOf(m[1]);
+      if (dirIdx < 0) return;
+      V.preview3d.dir = dirIdx;
+      if (typeof render3d === 'function') render3d();
+    };
   }
 
   RA2.modules.vxl = {
