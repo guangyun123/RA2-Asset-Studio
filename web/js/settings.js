@@ -142,6 +142,8 @@
 
     const cfg = (RA2.state && RA2.state.config) || {};
     input.value = cfg.gameDir || '';
+    const dbInput = document.getElementById('settings-global-db');
+    if (dbInput) dbInput.value = cfg.globalDb || '';
     if (status) status.textContent = cfg.gameDir ? '已设置' : '尚未设置';
 
     const pickBtn = document.getElementById('settings-pick-dir');
@@ -160,7 +162,8 @@
         const dir = String(input.value || '').trim();
         try {
           if (!dir) { U.toast('路径不能为空', 'warn'); return; }
-          const r = await RA2.api.postJson('/api/config', { gameDir: dir });
+          const dbVal = dbInput ? String(dbInput.value || '').trim() : '';
+          const r = await RA2.api.postJson('/api/config', { gameDir: dir, globalDb: dbVal });
           if (!r.ok) throw new Error(r.error || '保存失败');
           RA2.state.config = r.config;
           if (status) status.textContent = '已保存到 ' + r.path;
@@ -261,6 +264,9 @@
               <div class="ai-form">
                 <label class="ops-item"><span>当前游戏目录</span>
                   <input type="text" id="settings-game-dir" class="input" placeholder="未设置" />
+                </label>
+                <label class="ops-item"><span>全局文件名库</span>
+                  <input type="text" id="settings-global-db" class="input" placeholder="留空 = 自动找（XCC 的 global mix database.dat）" />
                 </label>
               </div>
               <div class="toolbar">

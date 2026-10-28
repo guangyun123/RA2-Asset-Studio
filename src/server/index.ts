@@ -276,6 +276,47 @@ export interface ServerConfig {
   gameDir: string;
   sampleDirs: string[];
   paletteDirs: string[];
+  /** XCC 全局文件名库（global mix database.dat）的路径，可留空自动找 */
+  globalDb?: string;
+}
+
+/**
+ * 递归找一个叫 `global mix database.dat` 的文件（XCC 自带的全局文件名库）。
+ *
+ * 为什么要递归：这个文件一般跟着 XCC 装在「红警2modder工具箱」之类的目录里，
+ * 不在游戏目录里，只查顶层永远找不到。这里限制深度和数量，避免扫全盘。
+ */
+function findGlobalMixDatabase(roots: string[], maxDepth = 4): string {
+  const target = 'global mix database.dat';
+  const queue: Array<{ dir: string; depth: number }> = [];
+  for (const r of roots) {
+    if (r && existsSync(r)) queue.push({ dir: r, depth: 0 });
+  }
+  const seen = new Set<string>();
+  let budget = 4000; // 最多看 4000 个目录，防止卡死
+  while (queue.length && budget-- > 0) {
+    const { dir, depth } = queue.shift()!;
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      const full = join(dir, e.name);
+      if (e.isFile() && e.name.toLowerCase() === target) return full;
+    }
+    if (depth >= maxDepth) continue;
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      // 跳过明显无用的目录
+      if (/^(node_modules|\.git|out|dist|release|\$)|\.(cache|tmp)$/i.test(e.name)) continue;
+      queue.push({ dir: join(dir, e.name), depth: depth + 1 });
+    }
+  }
+  return '';
 }
 
 /** 用户配置文件的落盘位置 */
@@ -307,6 +348,7 @@ export function defaultConfig(): ServerConfig {
       join(PROJECT_ROOT, 'test', 'fixtures'),
       gameDir,
     ].filter(Boolean),
+    globalDb: saved.globalDb || '',
     paletteDirs: [
       join(PROJECT_ROOT, 'VXL', 'vxlse', 'palettes', 'RA2'),
       join(PROJECT_ROOT, 'VXL', 'HvaBuilder', 'Palettes', 'RA2'),
@@ -756,6 +798,7 @@ const api: Record<string, Handler> = {
       gameDir: ctx.config.gameDir,
       sampleDirs: ctx.config.sampleDirs,
       paletteDirs: ctx.config.paletteDirs,
+      globalDb: ctx.config.globalDb || '',
     });
   },
 
@@ -779,6 +822,12 @@ const api: Record<string, Handler> = {
       const others = (ctx.config.sampleDirs || []).filter((d) => d !== saved.gameDir);
       const fixtures = join(PROJECT_ROOT, 'test', 'fixtures');
       ctx.config.sampleDirs = g ? [fixtures, g].filter((x) => x && existsSync(x)) : [fixtures].filter((x) => existsSync(x));
+    }
+    if (body.globalDb !== undefined) {
+      const g = String(body.globalDb || '').trim();
+      if (g && !existsSync(g)) throw new Error('全局库文件不存在：' + g);
+      saved.globalDb = g;
+      ctx.config.globalDb = g;
     }
     if (Array.isArray(body.sampleDirs)) saved.sampleDirs = body.sampleDirs.map(String);
     if (Array.isArray(body.paletteDirs)) saved.paletteDirs = body.paletteDirs.map(String);
@@ -3259,19 +3308,35 @@ const api: Record<string, Handler> = {
     // 找全局库
     let dbPath = ctx.json?.globalDb ? mustPath(ctx.json.globalDb) : '';
     if (!dbPath) {
-      // 自动找：游戏目录 / 项目根 / out
+      // 1) 用户配置里记过的
+      const saved = loadUserConfig();
+      if (saved.globalDb && existsSync(saved.globalDb)) {
+        dbPath = saved.globalDb;
+      }
+    }
+    if (!dbPath) {
+      // 2) 常见位置直接找（游戏目录 / 项目根 / out / 上一级）
       const cfg = ctx.config;
-      const dirs = [cfg?.gameDir, PROJECT_ROOT, join(PROJECT_ROOT, 'out'), 'D:/xlzj'].filter(Boolean);
+      const dirs = [cfg?.gameDir, PROJECT_ROOT, join(PROJECT_ROOT, 'out'), join(PROJECT_ROOT, '..')].filter(Boolean);
       for (const d of dirs) {
         const cand = join(String(d), 'global mix database.dat');
         if (existsSync(cand)) { dbPath = cand; break; }
       }
     }
     if (!dbPath) {
+      // 3) 递归搜索：用户目录下的工具箱（XCC 之类），限深度 4、限数量
+      dbPath = findGlobalMixDatabase([
+        String(ctx.config?.gameDir || ''),
+        'D:/xlzj',
+        'D:/lijia',
+        join(PROJECT_ROOT, '..'),
+      ].filter(Boolean), 4);
+    }
+    if (!dbPath) {
       throw new Error(
         '找不到 global mix database.dat。' + '\n' +
-        '这个文件是 XCC 自带的全局文件名库，请：' + '\n' +
-        '  1) 把游戏目录设到「设置 → 素材目录」（推荐），或' + '\n' +
+        '这个文件是 XCC 自带的全局文件名库（约 400 KB ~ 2 MB），请：' + '\n' +
+        '  1) 在「设置 → 目录」里把它配进来（推荐，配一次就行），或' + '\n' +
         '  2) 请求时带 globalDb: "你的路径/global mix database.dat"'
       );
     }

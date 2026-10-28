@@ -224,6 +224,15 @@
 - **修复 `settings.js` 的 tab 切换硬编码**：新增页签只认前三个 → 改成 `data-stab` 通用映射
 - **Electron 新增 `ra2-pick-dir` IPC** + preload `pickDir`（原生目录选择器）
 
+### 新增 / 修复（ra2.mix 名字补全）
+- **新增递归查找 `global mix database.dat`**：原来只查顶层目录，而 XCC 的全局库通常装在「modder工具箱」里
+  - 现在会递归搜索（限深度 4 / 4000 个目录），实测 167ms 找到
+- **`ServerConfig` 加 `globalDb` 字段**：可在「设置 → 目录」里手动指定全局库路径
+- **`POST /api/config` 支持 `globalDb`**
+- **实测 `ra2.mix` 21/21、`ra2md.mix` 25/25 名字全部补上**
+  - `ra2.mix` → `conquer.mix` / `generic.mix` / `local.mix` / `temperat.mix` / `urban.mix` / `snow.mix` …
+  - 说明：`ra2.mix` 是**加密的嵌套容器**，里面装的都是子 MIX
+
 ### 调整
 - **移除「地图地块」编辑器 UI**（与 Final Alert 2 重复，且导出 PNG 不能进游戏）
 - 保留 `/api/map/gen-tileset` 地块图集生成（可作贴图素材），移除 `/api/map/render` 的 UI 入口
