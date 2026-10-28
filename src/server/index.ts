@@ -278,6 +278,8 @@ export interface ServerConfig {
   paletteDirs: string[];
   /** XCC 全局文件名库（global mix database.dat）的路径，可留空自动找 */
   globalDb?: string;
+  /** 用户是否已勾选「不再显示使用前说明」（存后端，不依赖 localStorage） */
+  noticeDismissed?: boolean;
 }
 
 /**
@@ -349,6 +351,7 @@ export function defaultConfig(): ServerConfig {
       gameDir,
     ].filter(Boolean),
     globalDb: saved.globalDb || '',
+    noticeDismissed: saved.noticeDismissed === true,
     paletteDirs: [
       join(PROJECT_ROOT, 'VXL', 'vxlse', 'palettes', 'RA2'),
       join(PROJECT_ROOT, 'VXL', 'HvaBuilder', 'Palettes', 'RA2'),
@@ -799,6 +802,7 @@ const api: Record<string, Handler> = {
       sampleDirs: ctx.config.sampleDirs,
       paletteDirs: ctx.config.paletteDirs,
       globalDb: ctx.config.globalDb || '',
+      noticeDismissed: ctx.config.noticeDismissed === true,
     });
   },
 
@@ -828,6 +832,10 @@ const api: Record<string, Handler> = {
       if (g && !existsSync(g)) throw new Error('全局库文件不存在：' + g);
       saved.globalDb = g;
       ctx.config.globalDb = g;
+    }
+    if (body.noticeDismissed !== undefined) {
+      saved.noticeDismissed = body.noticeDismissed === true;
+      ctx.config.noticeDismissed = saved.noticeDismissed;
     }
     if (Array.isArray(body.sampleDirs)) saved.sampleDirs = body.sampleDirs.map(String);
     if (Array.isArray(body.paletteDirs)) saved.paletteDirs = body.paletteDirs.map(String);

@@ -233,6 +233,13 @@
   - `ra2.mix` → `conquer.mix` / `generic.mix` / `local.mix` / `temperat.mix` / `urban.mix` / `snow.mix` …
   - 说明：`ra2.mix` 是**加密的嵌套容器**，里面装的都是子 MIX
 
+### 修复（使用前说明不消失）
+- **根因**：Electron 后端端口用 `startServer(0)` 每次随机（如 60606/60607），而 `localStorage` 按 origin 隔离 —— 换端口 = 换一套存储
+- **修 1**：`electron/main.js` 改用固定端口 **7799**（冲突时 `startServer` 内部自动 +1）
+- **修 2**：「不再显示说明」改成**双写**：`localStorage` + 后端 `out/config.json` 的 `noticeDismissed`
+  - 启动时先看 localStorage（快），再向后端确认（可靠）
+- 顺带影响：**快捷键 / 语言设置**也因为固定端口不再跨启动丢失
+
 ### 调整
 - **移除「地图地块」编辑器 UI**（与 Final Alert 2 重复，且导出 PNG 不能进游戏）
 - 保留 `/api/map/gen-tileset` 地块图集生成（可作贴图素材），移除 `/api/map/render` 的 UI 入口

@@ -678,15 +678,34 @@
   function initNotice() {
     const overlay = document.getElementById('notice-overlay');
     if (!overlay) return;
-    let dismissed = false;
-    try { dismissed = localStorage.getItem(NOTICE_KEY) === '1'; } catch (e) {}
-    if (dismissed) { overlay.classList.add('hidden'); return; }
-    overlay.classList.remove('hidden');
+
+    // 说明状态同时存两处：
+    //   · localStorage —— 快，但 Electron 下页面 origin 是 http://127.0.0.1:<port>，
+    //     端口漂移 / 进程被强杀时可能丢（实测有过）
+    //   · 后端 out/config.json —— 慢一点，但绝对可靠
+    // 先按 localStorage 快速判断，再向后端确认一次，任一为真就不显示。
+    let dismissedLocal = false;
+    try { dismissedLocal = localStorage.getItem(NOTICE_KEY) === '1'; } catch (e) {}
+    if (dismissedLocal) { overlay.classList.add('hidden'); }
+    else { overlay.classList.remove('hidden'); }
+
+    // 向后端确认（异步；如果后端说已读，就藏起来）
+    (async () => {
+      try {
+        const r = await RA2.api.getJson('/api/config');
+        if (r && r.noticeDismissed === true) {
+          overlay.classList.add('hidden');
+          try { localStorage.setItem(NOTICE_KEY, '1'); } catch (e) {}
+        }
+      } catch (e) { /* 后端不可用就按 localStorage 走 */ }
+    })();
 
     const dontShow = document.getElementById('notice-dont-show');
     const remember = () => {
       if (dontShow && dontShow.checked) {
         try { localStorage.setItem(NOTICE_KEY, '1'); } catch (e) {}
+        // 写后端（失败也不影响本次会话）
+        try { RA2.api.postJson('/api/config', { noticeDismissed: true }); } catch (e) {}
       }
     };
     const close = () => { overlay.classList.add('hidden'); };

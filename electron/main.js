@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 红警2素材工坊 - Electron 桌面主进程
  *
  * 启动内置 HTTP 服务（随机空闲端口），再用 BrowserWindow 加载本地 Web UI。
@@ -45,7 +45,16 @@ async function startBackend() {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const mod = require(serverPath);
   const config = mod.defaultConfig();
-  const { port } = await mod.startServer(0, config); // 0 => 系统分配空闲端口
+
+  // 优先用固定端口。原因：页面 origin 是 http://127.0.0.1:<port>，
+  // 而 localStorage 按 origin 隔离 —— 端口一变，用户的快捷键/语言/「不再显示说明」
+  // 就全丢了。固定端口让这些设置能跨启动保留。
+  //
+  // 注：startServer 内部对 EADDRINUSE 会自动 +1 重试（见 src/server/index.ts），
+  // 只有"同时开两个实例"这种少见情况下端口才会漂移。
+  const PREFERRED_PORT = 7799;
+  const { port } = await mod.startServer(PREFERRED_PORT, config);
+
   const ready = await waitForBackend(port);
   if (!ready) {
     throw new Error(`后端服务在 20 秒内没有就绪（端口 ${port}）`);
