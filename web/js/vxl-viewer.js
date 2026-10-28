@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    vxl-viewer.js — VXL 体素查看器
    section 列表 / 尺寸 / 体素数 · XY / XZ / YZ 三切片视图（本地解码）
    8 方向预览（后端 /api/vxl/render-8 就绪时可用，否则明确提示）
@@ -37,9 +37,47 @@
     dirty: false,
     /** 3D 预览：dir=当前观察方向（0..7），timer=防抖句柄，url=当前 objectURL */
     preview3d: { dir: 0, timer: null, url: '', busy: false },
+    /** 所属色：把调色板索引 16~31（RA2 阵营重映射色）替换成玩家色，仅影响渲染 */
+    houseColor: 'none',
+    customRgb: [255, 30, 30],
   };
 
   let D = null;
+
+
+
+  /** 扩大体素网格：输入 x,y,z（可带偏移） */
+  async function expandGrid() {
+    const s = RA2.modules.vxl.state;
+    if (!s.vxl) return U.toast('先加载一个 VXL', 'warn');
+    const path = s.path;
+    if (!path) return U.toast('当前 VXL 没有文件路径，请先保存', 'warn');
+    const sec = s.section || 0;
+    const g = s.vxl.sections[sec] && s.vxl.sections[sec].grid;
+    if (!g) return U.toast('当前段没有网格数据', 'warn');
+    const cur = g.xSize + ',' + g.ySize + ',' + g.zSize;
+    const input = await U.prompt('新网格尺寸（x,y,z，如 200,120,80）', cur);
+    if (!input) return;
+    const m = String(input).trim().match(/^\s*(\d+)\s*[,x×\s]\s*(\d+)\s*[,x×\s]\s*(\d+)\s*$/i);
+    if (!m) return U.toast('格式应为 x,y,z，例如 200,120,80', 'warn');
+    const nx = Number(m[1]), ny = Number(m[2]), nz = Number(m[3]);
+    if (!(nx > 0 && ny > 0 && nz > 0)) return U.toast('三个尺寸都必须为正整数', 'warn');
+    const off = (await U.prompt('偏移（留空 = 居中）格式 dx,dy,dz', '')) || '';
+    const body = { path, section: sec, x: nx, y: ny, z: nz };
+    if (off.trim()) {
+      const om = off.trim().match(/^\s*(-?\d+)\s*[,x×\s]\s*(-?\d+)\s*[,x×\s]\s*(-?\d+)\s*$/);
+      if (om) { body.offsetX = Number(om[1]); body.offsetY = Number(om[2]); body.offsetZ = Number(om[3]); }
+    }
+    try {
+      const r = await api.postJson('/api/vxl/expand', body);
+      if (!r.ok) throw new Error(r.error || '扩大失败');
+      U.log('扩大网格：' + r.from.x + '×' + r.from.y + '×' + r.from.z + ' → ' + r.to.x + '×' + r.to.y + '×' + r.to.z + '（移动 ' + r.voxelsMoved + ' 体素）→ ' + r.outPath);
+      U.toast('已另存为 ' + r.outPath.split(/[\\/]/).pop(), 'ok');
+      await loadVxl(r.outPath);
+    } catch (e) {
+      U.toast('扩大网格失败：' + e.message, 'error');
+    }
+  }
 
   function init() {
     if (V.inited) return;
@@ -51,6 +89,7 @@
       sectionSel: U.el('vxl-section-select'),
       palSel: U.el('vxl-pal-select'),
       render8: U.el('vxl-render8'),
+      expand: U.el('vxl-expand'),
       newBtn: U.el('vxl-new'),
       brushToggle: U.el('vxl-brush'),
       brushColour: U.el('vxl-brush-colour'),
@@ -84,6 +123,8 @@
       info: U.el('vxl-section-info'),
       log: U.el('vxl-log'),
     };
+
+    if (D.expand) D.expand.addEventListener('click', expandGrid);
 
     if (D.sectionSel) {
       U.clear(D.sectionSel);
@@ -161,6 +202,41 @@
     bindSlider(D.x, 'yz', D.xLabel);
 
     if (D.render8) D.render8.addEventListener('click', renderEightDirs);
+    // 所属色下拉（调色板 16~31 → 玩家色）
+    (function initHouseColor() {
+      const houseSel = U.el('vxl-house-color');
+      if (!houseSel || !RA2.Codec || !RA2.Codec.HOUSE_COLORS) return;
+      for (const c of RA2.Codec.HOUSE_COLORS) {
+        houseSel.appendChild(U.h('option', { value: c.key, text: c.label }));
+      }
+      houseSel.value = V.houseColor;
+      houseSel.addEventListener('change', async function () {
+        V.houseColor = houseSel.value || 'none';
+        if (V.houseColor === 'custom') {
+          const cur = V.customRgb || [255, 30, 30];
+          const form = await U.formDialog('自定义所属色', [
+            { key: 'rgb', label: 'RGB（逗号分隔，0-255）', value: cur.join(',') },
+          ]);
+          if (form && form.rgb) {
+            const parts = String(form.rgb).split(',').map(function (x) { return parseInt(String(x).trim(), 10); });
+            if (parts.length === 3 && parts.every(function (n) { return n >= 0 && n <= 255; })) {
+              V.customRgb = parts;
+            } else {
+              U.toast('RGB 格式不对，应为 3 个 0-255 的数字', 'err');
+              V.houseColor = 'none';
+              houseSel.value = 'none';
+            }
+          } else {
+            V.houseColor = 'none';
+            houseSel.value = 'none';
+          }
+        }
+        // 如果 3D 预览开着，立刻重渲染
+        if (D.preview3d && D.preview3d.dataset && D.preview3d.dataset.active === '1') {
+          if (typeof render3d === 'function') render3d();
+        }
+      });
+    })();
     if (D.newBtn) D.newBtn.addEventListener('click', newVxl);
     bindBrushControls();
     bindZoomControls();
@@ -355,6 +431,8 @@
         scale: 1,
         palettePath: RA2.state.palettePath || undefined,
         onlySection: only,
+        houseColor: V.houseColor,
+        customRgb: V.customRgb,
       }, { timeoutMs: 30000 });
       const url = URL.createObjectURL(blob);
       const img = new Image();

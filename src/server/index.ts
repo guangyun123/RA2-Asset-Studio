@@ -946,6 +946,8 @@ const api: Record<string, Handler> = {
         h: f.header.height,
         compression: f.header.compression,
         offset: f.header.dataOffset,
+        // 空帧标记（w=0/h=0）：前端要跳过 canvas 绘制，否则 new ImageData(0,0) 会抛错
+        empty: f.empty === true || f.header.width <= 0 || f.header.height <= 0,
       })),
     });
   },
@@ -962,6 +964,18 @@ const api: Record<string, Handler> = {
       rgbaLut = paletteToRgba(pal);
     }
     const frame = shp.frames[index];
+    // 空帧（w=0/h=0）在真实 SHP 里存在（末尾占位 / 拼接断点）。
+    // 直接拿 0 尺寸去 encodePngRgba 会抛"图像尺寸非法"，这里返回 1x1 全透明占位。
+    if (!frame.header.width || !frame.header.height) {
+      const png = encodePngRgba(1, 1, new Uint8Array([0, 0, 0, 0]));
+      ctx.res.writeHead(200, {
+        'Content-Type': 'image/png',
+        'Content-Length': png.length,
+        'X-Frame-Empty': '1',
+      });
+      ctx.res.end(png);
+      return;
+    }
     const rgba = frameToRgba(frame, rgbaLut);
     const png = encodePngRgba(frame.header.width, frame.header.height, rgba);
     ctx.res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length });
@@ -1158,7 +1172,7 @@ const api: Record<string, Handler> = {
   'POST /api/pal/new': (ctx) => {
     const outPath = ctx.json?.path
       ? normalizeOutputPath(String(ctx.json.path), '.pal')
-      : normalizeOutputPath(join(PROJECT_ROOT, 'out', 'new-palette.pal'), '.pal');
+      : normalizeOutputPath(join(PROJECT_ROOT, 'out', 'pal', 'new-palette.pal'), '.pal');
     const preset = String(ctx.json?.preset ?? 'grayscale');
     const from = ctx.json?.from ? mustPath(ctx.json.from) : '';
 
@@ -1268,7 +1282,7 @@ const api: Record<string, Handler> = {
   },
   'POST /api/shp/export-png': (ctx) => {
     const p = mustPath(ctx.json?.path);
-    const outDir = String(ctx.json?.outDir ?? join(PROJECT_ROOT, 'out', 'shp-export'));
+    const outDir = String(ctx.json?.outDir ?? join(PROJECT_ROOT, 'out', 'shp', 'export'));
     const shp = decodeShp(readFileSync(p));
     const palPath = ctx.json?.palette ?? defaultPalettePath(ctx.config);
     const lut = paletteToRgba(parsePalFile(palPath));
@@ -1445,7 +1459,11 @@ const api: Record<string, Handler> = {
     const first = anims[0];
     const steps = Math.max(1, Math.min(256, Number(ctx.json?.steps ?? frameCount(first)) | 0));
     const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-    const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+    const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
 
     const frames: ShpFrame[] = [];
     for (const srcFrame of shp.frames) {
@@ -1536,7 +1554,7 @@ const api: Record<string, Handler> = {
     });
     const outPath = ctx.json?.outPath
       ? normalizeOutputPath(ctx.json.outPath, '.ini')
-      : join(PROJECT_ROOT, 'out', `${section.toLowerCase()}-pal-anim.ini`);
+      : join(PROJECT_ROOT, 'out', 'anim', `${section.toLowerCase()}-pal-anim.ini`);
     ensureParentDir(outPath);
     writeFileSync(outPath, text, 'utf8');
 
@@ -1594,7 +1612,11 @@ const api: Record<string, Handler> = {
     }
     const hva = ctx.json?.hvaPath ? parseHvaFile(mustPath(ctx.json.hvaPath)) : null;
     const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-    const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+    const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
     const img = renderVxl(vxl, hva, {
       direction: Number(ctx.json?.direction ?? 0),
       palette,
@@ -1612,7 +1634,11 @@ const api: Record<string, Handler> = {
     const vxl = parseVxlFile(p);
     const hva = ctx.json?.hvaPath ? parseHvaFile(mustPath(ctx.json.hvaPath)) : null;
     const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-    const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+    const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
     const images = renderVxlDirections(vxl, {
       hva,
       palette,
@@ -1636,10 +1662,14 @@ const api: Record<string, Handler> = {
     const vxl = parseVxlFile(p);
     const hva = ctx.json?.hvaPath ? parseHvaFile(mustPath(ctx.json.hvaPath)) : null;
     const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-    const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+    const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
     const outPath = ctx.json?.outPath
       ? normalizeOutputPath(ctx.json.outPath, '.shp')
-      : join(PROJECT_ROOT, 'out', `${basename(p, extname(p))}.shp`);
+      : join(PROJECT_ROOT, 'out', 'shp', `${basename(p, extname(p))}.shp`);
     const shp = renderVxlToShp(vxl, hva, palette, {
       hvaFrame: ctx.json?.hvaFrame !== undefined ? Number(ctx.json.hvaFrame) : 0,
       scale: ctx.json?.scale !== undefined ? Number(ctx.json.scale) : 1,
@@ -1666,10 +1696,14 @@ const api: Record<string, Handler> = {
     const vxl = parseVxlFile(p);
     const hva = parseHvaFile(mustPath(ctx.json.hvaPath));
     const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-    const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+    const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
     const outPath = ctx.json?.outPath
       ? normalizeOutputPath(ctx.json.outPath, '.shp')
-      : join(PROJECT_ROOT, 'out', `${basename(p, extname(p))}-anim.shp`);
+      : join(PROJECT_ROOT, 'out', 'anim', `${basename(p, extname(p))}-anim.shp`);
     const result = renderVxlAnimationToShp(vxl, hva, palette, {
       scale: ctx.json?.scale !== undefined ? Number(ctx.json.scale) : 1,
       frameCount: ctx.json?.frameCount !== undefined ? Number(ctx.json.frameCount) : undefined,
@@ -1734,11 +1768,15 @@ const api: Record<string, Handler> = {
       throw new Error(`帧数 ${shp.frames.length} 不是 8 的整数倍（每方向 ${perDir} 帧）`);
     }
     const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-    const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+    const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
     const DIR_NAMES = ['S', 'SW', 'W', 'NW', 'N', 'NE', 'E', 'SE'];
     const outDir = ctx.json?.outDir
       ? normalizeOutputPath(ctx.json.outDir, '')
-      : join(PROJECT_ROOT, 'out', 'shp-split', basename(p, extname(p)));
+      : join(PROJECT_ROOT, 'out', 'shp', 'split', basename(p, extname(p)));
     mkdirSync(outDir, { recursive: true });
     const produced: Array<{ dir: string; frames: number; files: string[] }> = [];
     for (let d = 0; d < 8; d++) {
@@ -1850,7 +1888,7 @@ const api: Record<string, Handler> = {
 
     const outPath = ctx.json?.outPath
       ? normalizeOutputPath(ctx.json.outPath, '.shp')
-      : join(PROJECT_ROOT, 'out', `${basename(p, extname(p))}-alpha.shp`);
+      : join(PROJECT_ROOT, 'out', 'shp', `${basename(p, extname(p))}-alpha.shp`);
     ensureParentDir(outPath);
     // 原版 FVRTXA1 用 compression=1（未压缩）：AlphaImage 的压缩方式可能与主素材不同，
     // 用 RLE 会让游戏崩溃（实测），所以默认未压缩。
@@ -2001,7 +2039,7 @@ const api: Record<string, Handler> = {
 
     const outPath = ctx.json?.outPath
       ? normalizeOutputPath(ctx.json.outPath, '.shp')
-      : join(PROJECT_ROOT, 'out', `${basename(p, extname(p))}-crop.shp`);
+      : join(PROJECT_ROOT, 'out', 'shp', `${basename(p, extname(p))}-crop.shp`);
     ensureParentDir(outPath);
     const compression = Number(ctx.json?.compression ?? 3);
     saveShpFile(outPath, { flag: shp.flag ?? 0, width: W, height: H, frames }, { compression: compression as 0 | 1 | 2 | 3 });
@@ -2057,7 +2095,11 @@ const api: Record<string, Handler> = {
     const results: Array<{ file: string; ok: boolean; out?: string; error?: string }> = [];
     if (kind === 'shp-export') {
       const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-      const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+      const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
       for (const name of entries) {
         if (!/\.shp$/i.test(name)) continue;
         try {
@@ -2077,7 +2119,11 @@ const api: Record<string, Handler> = {
       }
     } else if (kind === 'vxl-render8') {
       const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-      const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+      const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
       for (const name of entries) {
         if (!/\.vxl$/i.test(name)) continue;
         try {
@@ -2149,7 +2195,11 @@ const api: Record<string, Handler> = {
     let shpPath: string | null = null;
     if (ctx.json?.toShp === true) {
       const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-      const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+      const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
       const shp = imagesToShp([result.image], palette, {});
       shpPath = outPath.replace(/\.png$/i, '.shp');
       saveShpFile(shpPath, shp);
@@ -2433,7 +2483,11 @@ const api: Record<string, Handler> = {
     let shpPath: string | null = null;
     if (ctx.json?.toShp === true) {
       const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-      const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+      const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
       const shp = imagesToShp([finalImage], palette, {});
       shpPath = outPath.replace(/\.png$/i, '.shp');
       saveShpFile(shpPath, shp);
@@ -2736,7 +2790,11 @@ const api: Record<string, Handler> = {
       height: ctx.json?.height ? Number(ctx.json.height) : undefined,
     });
     const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-    const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+    const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
 
     const want8 = ctx.json?.eightDirection === true;
     const outPath = ctx.json?.outPath
@@ -2919,7 +2977,7 @@ const api: Record<string, Handler> = {
     }
     const outPath = ctx.json?.outPath
       ? normalizeOutputPath(ctx.json.outPath, '.vpl')
-      : join(PROJECT_ROOT, 'out', `${basename(p, extname(p))}-edited.vpl`);
+      : join(PROJECT_ROOT, 'out', 'pal', `${basename(p, extname(p))}-edited.vpl`);
     ensureParentDir(outPath);
     saveVplFile(outPath, vpl);
     sendJson(ctx.res, 200, {
@@ -2989,7 +3047,11 @@ const api: Record<string, Handler> = {
   'POST /api/shp/compose-8dir': (ctx) => {
     const DIR_KEYS = ['s', 'sw', 'w', 'nw', 'n', 'ne', 'e', 'se'] as const;
     const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-    const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+    const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
 
     let grouped: string[][];
     if (Array.isArray(ctx.json?.dirs)) {
@@ -3036,7 +3098,7 @@ const api: Record<string, Handler> = {
     }
     const outPath = ctx.json?.outPath
       ? normalizeOutputPath(ctx.json.outPath, '.shp')
-      : join(PROJECT_ROOT, 'out', 'composed-8dir.shp');
+      : join(PROJECT_ROOT, 'out', 'shp', 'composed-8dir.shp');
     ensureParentDir(outPath);
     const shp = imagesToShp(images, palette, {
       canvasWidth: Number(ctx.json?.canvasWidth) || undefined,
@@ -3057,9 +3119,13 @@ const api: Record<string, Handler> = {
     });
   },
   'POST /api/shp/import-frames': (ctx) => {
-    const outPath = String(ctx.json?.outPath ?? join(PROJECT_ROOT, 'out', 'imported.shp'));
+    const outPath = String(ctx.json?.outPath ?? join(PROJECT_ROOT, 'out', 'shp', 'imported.shp'));
     const palettePath = ctx.json?.palettePath ?? defaultPalettePath(ctx.config);
-    const palette = paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config));
+    const palette = applyHouseColor(
+    paletteToRgba(palettePath ? parsePalFile(resolveInputPath(palettePath, true)) : defaultPalette(ctx.config)),
+    ctx.json?.houseColor,
+    ctx.json?.customRgb
+  );
     let shp: Shp;
     if (ctx.json?.dir) {
       shp = importPngFramesFromDir(String(ctx.json.dir), { palette });
@@ -3274,7 +3340,7 @@ const api: Record<string, Handler> = {
   'POST /api/mix/extract': (ctx) => {
     const p = mustPath(ctx.json?.path);
     const outDir = String(
-      ctx.json?.outDir ?? join(PROJECT_ROOT, 'out', 'mix-extract', basename(p, extname(p)))
+      ctx.json?.outDir ?? join(PROJECT_ROOT, 'out', 'mix', 'extract', basename(p, extname(p)))
     );
     const filter = ctx.json?.filter as string | undefined;
     const result = extractMix(p, outDir, filter);
@@ -3370,7 +3436,7 @@ const api: Record<string, Handler> = {
     });
   },
   'POST /api/mix/create': (ctx) => {
-    const outPath = String(ctx.json?.outPath ?? join(PROJECT_ROOT, 'out', 'created.mix'));
+    const outPath = String(ctx.json?.outPath ?? join(PROJECT_ROOT, 'out', 'mix', 'created.mix'));
     const files = (ctx.json?.files ?? []) as Array<{ name: string; path: string }>;
     if (!Array.isArray(files) || files.length === 0) throw new Error('需要 files: [{name, path}]');
     const payload = files.map((f) => {
@@ -3993,11 +4059,57 @@ function cameoOptionsFromJson(json: any): CameoOptions {
 }
 
 function defaultPalettePath(config: ServerConfig): string {
-  const cand = join(PROJECT_ROOT, 'VXL', 'vxlse', 'palettes', 'RA2', 'unittem.pal');
-  if (existsSync(cand)) return cand;
-  const cand2 = join(PROJECT_ROOT, 'reference', '..', 'VXL', 'vxlse', 'palettes', 'RA2', 'unittem.pal');
-  return existsSync(cand2) ? cand2 : '';
+  // 候选顺序：工具自带 → 项目 fixtures → 游戏目录
+  // （之前只找 VXL/vxlse 一处，打包版里那个目录不存在 → 回退全黑 → 渲染出来一片黑）
+  const candidates = [
+    join(PROJECT_ROOT, 'VXL', 'vxlse', 'palettes', 'RA2', 'unittem.pal'),
+    join(PROJECT_ROOT, 'test', 'fixtures', 'unittem.pal'),
+    join(PROJECT_ROOT, 'resources', 'app', 'test', 'fixtures', 'unittem.pal'),
+    config.gameDir ? join(config.gameDir, 'unittem.pal') : '',
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  return '';
 }
+/** RA2 玩家色表（与前端 web/js/codec.js 的 HOUSE_COLORS 保持一致） */
+const HOUSE_COLOR_TABLE: Record<string, [number, number, number]> = {
+  gold: [255, 215, 0], red: [255, 30, 30], blue: [40, 90, 255], green: [40, 200, 60],
+  orange: [255, 140, 0], purple: [160, 60, 220], pink: [255, 120, 190], teal: [0, 200, 200],
+  white: [245, 245, 245], gray: [150, 150, 150], black: [45, 45, 45], brown: [140, 90, 40],
+  lime: [150, 255, 60], cyan: [0, 255, 255], magenta: [255, 0, 255], darkred: [140, 0, 0],
+  darkblue: [0, 0, 150], olive: [120, 120, 0], navy: [0, 45, 95], maroon: [110, 30, 30],
+};
+
+/**
+ * 把 RGBA 调色板的索引 16..31 替换成玩家色（RA2 的阵营重映射区间）。
+ * 纯显示层：不改任何文件。
+ */
+function applyHouseColor(rgba: Uint8Array, colorKey: string | undefined, customRgb?: number[]): Uint8Array {
+  if (!colorKey || colorKey === 'none') return rgba;
+  let rgb: [number, number, number] | null = null;
+  if (colorKey === 'custom') {
+    if (Array.isArray(customRgb) && customRgb.length === 3) {
+      rgb = [Number(customRgb[0]) | 0, Number(customRgb[1]) | 0, Number(customRgb[2]) | 0];
+    }
+  } else {
+    rgb = HOUSE_COLOR_TABLE[colorKey] || null;
+  }
+  if (!rgb) return rgba;
+  const out = new Uint8Array(rgba);
+  for (let i = 0; i < 16; i++) {
+    const t = i / 15;
+    const l = 0.30 + t * 0.70;                    // 亮度 0.30 → 1.00
+    const w = Math.max(0, (t - 0.75) / 0.25) * 0.15; // 最后几档往白偏
+    const idx = 16 + i;
+    const q = idx * 4;
+    out[q] = Math.round(rgb[0] * l + 255 * w * (1 - l));
+    out[q + 1] = Math.round(rgb[1] * l + 255 * w * (1 - l));
+    out[q + 2] = Math.round(rgb[2] * l + 255 * w * (1 - l));
+  }
+  return out;
+}
+
 function defaultPalette(config: ServerConfig): Palette {
   const p = defaultPalettePath(config);
   if (p) return parsePalFile(p);

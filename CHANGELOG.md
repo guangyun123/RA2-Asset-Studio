@@ -1,5 +1,45 @@
 ﻿# 更新日志
 
+## v0.2.0（2026-10-28）
+
+### 新增
+
+**所属色（House Color）渲染**
+- SHP / VXL 面板各加一个「所属色」下拉，把调色板索引 16~31（RA2 的阵营重映射区间）替换成指定玩家色
+- **22 个选项**：原始 / RA2 标准 8 色（gold / red / blue / green / orange / purple / pink / teal）/ 扩展 11 色（white / gray / black / brown / lime / cyan / magenta / darkred / darkblue / olive / navy / maroon）/ **自定义 RGB**
+- 每个颜色自动展开成 **16 个色阶**（亮度 0.30 → 1.00，最后几档往白偏）
+- **只改显示，不动文件**：SHP 走前端 LUT（瞬时），VXL 走后端 palette（重新渲染）
+- 13 处渲染入口全部覆盖：`vxl/render`、`vxl/render-8`、`vxl/to-shp`、`shp/*`、`render/*`、`tile/*` 等
+
+**影子预览**
+- 部分 SHP（如 `yurix.shp`）文件头写 576 帧但后半段帧头全 0、数据区只装了前一半
+- 勾选「影子预览」后，空帧复用 `index % 有效帧数` 的像素并染灰显示（对齐 SHP Builder 的推断行为）
+- **默认关闭**，下拉旁有悬停说明「这是 SHP Builder 的推断行为，不是文件里真有数据」
+
+### 修复
+
+**空帧导致 `ImageData` 崩溃**
+- 现象：打开 `yurix.shp` 翻到第 288 帧报 `加载失败：Failed to construct 'ImageData': The source width is zero or not a number`
+- 根因：`codec.js` 的 `new ImageData(rgba, w, h)` 遇到 `w=0` / `h=0` 直接抛错，而缩略图条会一次性画 576 张
+- 修法：`w<=0 || h<=0` 返回 1×1 全透明；解析器标记 `empty: true`；`/api/shp/frame` 返回占位 PNG（带 `X-Frame-Empty` 头）；缩略图与主画布画灰底斜线占位
+
+**VXL 渲染全黑**
+- 现象：打包版渲染任何 VXL 都是一片纯黑
+- 根因：`defaultPalettePath` 只找 `VXL/vxlse/palettes/RA2/unittem.pal`，打包版里 `PROJECT_ROOT` 是 `resources/app`，那个目录不存在 → 回退到「全黑调色板」
+- 修法：候选路径扩到 4 处（工具自带 / `test/fixtures` / `resources/app/test/fixtures` / 游戏目录）
+- 实测：修复前渲染结果只有 **1 种颜色**（纯黑），修复后 **425 种**
+
+**后端端口随机导致设置丢失**
+- 现象：勾选「使用前说明」的「不再显示」后，重启又弹出来
+- 根因：`startServer(0)` 每次启动分配随机端口，而 `localStorage` 按 origin 隔离 —— 换端口等于换一套存储，快捷键 / 语言设置同样会丢
+- 修法：`electron/main.js` 改用固定端口 **7799**（冲突时 `startServer` 内部自动 +1）；说明状态双写 `localStorage` + 后端 `out/config.json` 的 `noticeDismissed`
+
+### 已知限制
+
+- `yurix.shp` 这类「后半段无数据」的 SHP，后一半只能靠「影子预览」显示推断结果
+- 影子帧的实际像素数据并不在文件里（数据区实测只有前 288 帧的 289344 字节）
+
+---
 ## v0.2.0（2026-10）
 
 ### 新增

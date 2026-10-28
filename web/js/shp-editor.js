@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    shp-editor.js — SHP 动画编辑器
    功能：样本/目录浏览加载 · 帧画面（带透明棋盘）· 缩放 1x/2x/4x/8x
         帧缩略图条 · 播放/暂停/循环/速度 · 帧信息 · 调色板切换
@@ -22,6 +22,9 @@
     scale: 2,
     manualScale: false,
     playing: false,
+    shadowPreview: false,   // 影子预览：空帧复用 index-N 的像素并灰度化（对齐 SHP Builder）
+    houseColor: 'none',     // 所属色：把索引 16~31 替换成指定玩家色（仅显示）
+    customRgb: [255, 30, 30], // 「自定义 RGB」时用的颜色
     fps: 8,
     loop: true,
     tool: 'pencil',
@@ -40,6 +43,36 @@
   let D = null; // DOM 引用
 
   // ======================= 初始化 =======================
+
+
+  /** 扩大画布：输入 宽x高（可带锚点） */
+  async function expandCanvas() {
+    const s = RA2.modules.shp.state;
+    if (!s.shp) return U.toast('先加载一个 SHP', 'warn');
+    const cur = s.shp.width + 'x' + s.shp.height;
+    const input = await U.prompt('新画布尺寸（宽x高，如 100x100）', cur);
+    if (!input) return;
+    const m = String(input).trim().match(/^\s*(\d+)\s*[x×,\s]\s*(\d+)\s*$/i);
+    if (!m) return U.toast('格式应为 宽x高，例如 100x100', 'warn');
+    const w = Number(m[1]);
+    const h2 = Number(m[2]);
+    if (!(w > 0 && h2 > 0)) return U.toast('宽高必须是正整数', 'warn');
+    const anchor = (await U.prompt('锚点（center / topLeft / bottomCenter）', 'center')) || 'center';
+    const path = s.path;
+    if (!path) return U.toast('当前 SHP 没有文件路径，请先保存', 'warn');
+    try {
+      const r = await api.postJson('/api/shp/expand', {
+        path, width: w, height: h2, anchor,
+      });
+      if (!r.ok) throw new Error(r.error || '扩大失败');
+      U.log('扩大画布：' + r.from.width + '×' + r.from.height + ' → ' + r.to.width + '×' + r.to.height + '（' + r.anchor + '）→ ' + r.outPath);
+      U.toast('已另存为 ' + r.outPath.split(/[\\/]/).pop(), 'ok');
+      await loadShp(r.outPath);
+    } catch (e) {
+      U.toast('扩大画布失败：' + e.message, 'error');
+    }
+  }
+
   function init() {
     if (S.inited) return;
     S.inited = true;
@@ -48,6 +81,8 @@
       browserHost: U.el('shp-browser'),
       zoom: U.el('shp-zoom'),
       play: U.el('shp-play'),
+    shadowPreview: U.el('shp-shadow-preview'),
+    houseColor: U.el('shp-house-color'),
       fps: U.el('shp-fps'),
       fpsVal: U.el('shp-fps-val'),
       loop: U.el('shp-loop'),
@@ -61,6 +96,7 @@
       makeAlpha: U.el('shp-make-alpha'),
       compose8dir: U.el('shp-compose-8dir'),
       compare: U.el('shp-compare'),
+      expand: U.el('shp-expand'),
       canvasWrap: U.el('shp-canvas-wrap'),
       canvas: U.el('shp-canvas'),
       empty: U.el('shp-empty'),
@@ -83,6 +119,8 @@
       exportDir: U.el('shp-export-dir'),
       log: U.el('shp-log'),
     };
+
+    if (D.expand) D.expand.addEventListener('click', expandCanvas);
 
     // 文件浏览器
     if (D.browserHost) {
@@ -137,7 +175,50 @@
         renderFrameLabel();
       });
     }
-    if (D.play) D.play.addEventListener('click', togglePlay);
+    // 所属色下拉
+  const houseSel = U.el('shp-house-color');
+  if (houseSel && RA2.Codec && RA2.Codec.HOUSE_COLORS) {
+    for (const c of RA2.Codec.HOUSE_COLORS) {
+      houseSel.appendChild(U.h('option', { value: c.key, text: c.label }));
+    }
+    houseSel.value = S.houseColor;
+    houseSel.addEventListener('change', async function () {
+      S.houseColor = houseSel.value || 'none';
+      if (S.houseColor === 'custom') {
+        // 弹小对话框输 RGB（0-255）
+        const cur = S.customRgb || [255, 30, 30];
+        const form = await U.formDialog('自定义所属色', [
+          { key: 'rgb', label: 'RGB（逗号分隔，0-255）', value: cur.join(',') },
+        ]);
+        if (form && form.rgb) {
+          const parts = String(form.rgb).split(',').map(function (x) { return parseInt(String(x).trim(), 10); });
+          if (parts.length === 3 && parts.every(function (v) { return v >= 0 && v <= 255; })) {
+            S.customRgb = parts;
+          } else {
+            U.toast('RGB 格式不对，应为 3 个 0-255 的数字', 'err');
+            S.houseColor = 'none';
+            houseSel.value = 'none';
+          }
+        } else {
+          S.houseColor = 'none';
+          houseSel.value = 'none';
+        }
+      }
+      redraw();
+      renderThumbs();
+    });
+  }
+
+  const shadowCb = U.el('shp-shadow-preview');
+  if (shadowCb) {
+    shadowCb.checked = S.shadowPreview;
+    shadowCb.addEventListener('change', function () {
+      S.shadowPreview = !!shadowCb.checked;
+      redraw();
+      renderThumbs();
+    });
+  }
+  if (D.play) D.play.addEventListener('click', togglePlay);
     if (D.fps) {
       D.fps.addEventListener('input', function () {
         S.fps = Math.max(1, Number(D.fps.value) || 8);
@@ -365,10 +446,45 @@
     return S.shp.frames[Math.min(S.frIndex, S.shp.frames.length - 1)] || null;
   }
 
+  /** 把「所属色」套到任意 LUT 上（缩略图/主画布共用） */
+  function uiLut(base) {
+    if (!RA2.Codec || !RA2.Codec.houseLut) return base;
+    return RA2.Codec.houseLut(base, S.houseColor, S.customRgb);
+  }
+
+  /**
+   * 影子预览用的"真实帧"。
+   *
+   * 有些 SHP（例如 yurix.shp）文件头写 576 帧，但后半段帧头全是 0（只有 comp=3），
+   * 数据区也只装了前一半 —— SHP Builder 会把后半段当成"影子帧"，
+   * 复用 index-N 的像素并染灰显示。这里照做，但默认关闭、并在 UI 上标注"推断"。
+   */
+  function shadowSourceFrame(idx) {
+    const frames = S.shp && S.shp.frames;
+    if (!frames || !frames.length) return null;
+    const n = frames.length;
+    // 找"有效帧数"：第一个空帧之前的数量
+    let real = n;
+    for (let i = 0; i < n; i++) {
+      if (frames[i].empty || !frames[i].w || !frames[i].h) { real = i; break; }
+    }
+    if (real <= 0 || real >= n) return null;
+    if (idx < real) return null;          // 正常帧不用影子
+    return frames[idx % real] || null;    // 复用前 real 帧
+  }
+
   function redraw() {
-    const f = currentFrame();
+    let f = currentFrame();
     if (!f || !D.canvas) return;
-    const lut = api.palette.lut();
+    // 影子预览：空帧时用前一半的像素 + 灰度调色板
+    let shadowing = false;
+    if (S.shadowPreview && (f.empty || !f.w || !f.h)) {
+      const src = shadowSourceFrame(S.frIndex);
+      if (src) { f = src; shadowing = true; }
+    }
+    const baseLut = shadowing ? Codec.shadowLut() : api.palette.lut();
+    // 所属色：把索引 16~31 换成玩家色（影子模式下不叠加，避免染两层）
+    const lut = shadowing ? baseLut : Codec.houseLut(baseLut, S.houseColor);
     Codec.drawFrame(D.canvas, f, lut, S.scale);
     updateThumbSelection();
     renderFrameInfo();
@@ -472,11 +588,13 @@
     const lut = api.palette.lut();
     const maxSide = 52;
     S.shp.frames.forEach(function (f, i) {
-      const s = Math.min(maxSide / Math.max(1, f.w), maxSide / Math.max(1, f.h), 2);
-      const tw = Math.max(1, Math.round(f.w * s));
-      const th = Math.max(1, Math.round(f.h * s));
+      const fw = f.w > 0 ? f.w : 32;
+      const fh = f.h > 0 ? f.h : 32;
+      const s = Math.min(maxSide / fw, maxSide / fh, 2);
+      const tw = Math.max(8, Math.round(fw * s));
+      const th = Math.max(8, Math.round(fh * s));
       const cv = U.h('canvas', { width: tw, height: th });
-      drawThumb(cv, f, lut, tw, th);
+      drawThumb(cv, f, uiLut(lut), tw, th, i);
       const box = U.h('div', {
         class: 'thumb' + (i === S.frIndex ? ' active' : ''),
         title: '第 ' + i + ' 帧 · ' + f.w + '×' + f.h,
@@ -490,14 +608,39 @@
     updateThumbSelection();
   }
 
-  function drawThumb(canvas, frame, lut, tw, th) {
+  function drawThumb(canvas, frame, lut, tw, th, idx) {
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, tw, th);
+    // 影子预览：空帧时用前一半的像素 + 灰度
+    if (S.shadowPreview && frame && (frame.empty || !frame.w || !frame.h)) {
+      const src = shadowSourceFrame(idx === undefined ? S.frIndex : idx);
+      if (src) {
+        const tmp = document.createElement('canvas');
+        tmp.width = Math.max(1, src.w);
+        tmp.height = Math.max(1, src.h);
+        tmp.getContext('2d').putImageData(Codec.frameToImageData(src, Codec.shadowLut()), 0, 0);
+        ctx.drawImage(tmp, 0, 0, tw, th);
+        return;
+      }
+    }
+    // 空帧（w=0 / h=0）：文件里没有像素数据（末尾占位或拼接 SHP 的断点），
+    // 画个灰底 + 斜线表示"空"，而不是让 ImageData 构造报错。
+    if (frame.empty || !frame.w || !frame.h) {
+      ctx.fillStyle = '#2a2a2a';
+      ctx.fillRect(0, 0, tw, th);
+      ctx.strokeStyle = '#555';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(tw, th);
+      ctx.moveTo(tw, 0); ctx.lineTo(0, th);
+      ctx.stroke();
+      return;
+    }
     const tmp = document.createElement('canvas');
     tmp.width = Math.max(1, frame.w);
     tmp.height = Math.max(1, frame.h);
     tmp.getContext('2d').putImageData(Codec.frameToImageData(frame, lut), 0, 0);
-    const ctx = canvas.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, tw, th);
     ctx.drawImage(tmp, 0, 0, tw, th);
   }
 
@@ -750,7 +893,7 @@
     if (!box || !f) return;
     const cv = box.querySelector('canvas');
     if (!cv) return;
-    drawThumb(cv, f, api.palette.lut(), cv.width, cv.height);
+    drawThumb(cv, f, api.palette.lut(), cv.width, cv.height, S.frIndex);
   }
 
   // ---------------- 撤销 ----------------

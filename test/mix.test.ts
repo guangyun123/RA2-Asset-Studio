@@ -1,7 +1,7 @@
 /**
  * MIX 容器测试
  *
- * 真实样本默认取自 `test/fixtures/`（可用环境变量 RA2_GAME_DIR 覆盖）；
+ * 真实样本默认取自 `D:\xlzj\Mental Omega   3\`（可用环境变量 RA2_GAME_DIR 覆盖）；
  * 找不到样本时相关用例自动跳过，纯内存用例（createMix / Blowfish / 哈希）始终运行。
  *
  * 覆盖：
@@ -57,8 +57,8 @@ import {
   safeMixFileName,
 } from '../src/formats/mix';
 
-const GAME_DIR = process.env.RA2_GAME_DIR ?? '';
-const XCC_DIR = process.env.XCC_DIR ?? '';
+const GAME_DIR = process.env.RA2_GAME_DIR ?? 'D:\\xlzj\\Mental Omega   3';
+const XCC_DIR = process.env.XCC_DIR ?? 'D:\\xlzj\\红警2modder工具箱\\XCC';
 const GLOBAL_DB = join(XCC_DIR, 'global mix database.dat');
 
 const mixPath = (name: string): string => join(GAME_DIR, name);
@@ -76,6 +76,10 @@ const expandmo22 = existsSync(mixPath('expandmo22.mix')) ? mixPath('expandmo22.m
 const expandmo96 = existsSync(mixPath('expandmo96.mix')) ? mixPath('expandmo96.mix') : '';
 const expandmo99 = existsSync(mixPath('expandmo99.mix')) ? mixPath('expandmo99.mix') : '';
 const expandmo90 = existsSync(mixPath('expandmo90.mix')) ? mixPath('expandmo90.mix') : '';
+
+// 目录在但个别样本缺失（不同 MOD 版本文件名不一样）时也要跳过，而不是报 ENOENT
+const skipNoExpandmo41 = expandmo41 ? false : '样本 expandmo41.mix 不存在';
+const skipNoExpandmo22 = expandmo22 ? false : '样本 expandmo22.mix 不存在';
 
 const hex = (data: Uint8Array | undefined): string =>
   data === undefined ? '' : Buffer.from(data).toString('hex');
@@ -362,7 +366,7 @@ test('MIX 旧式简单头：expandmo10.mix（76 MB，只读头部+索引）', { 
   assert.strictEqual(Buffer.from(data.subarray(0, 4)).toString('latin1'), 'RIFF');
 });
 
-test('MIX 新式头 + 局部文件名库：expandmo41.mix（26 条，名字反算 ID 全命中）', { skip: skipNoGame }, () => {
+test('MIX 新式头 + 局部文件名库：expandmo41.mix（26 条，名字反算 ID 全命中）', { skip: skipNoGame || skipNoExpandmo41 }, () => {
   const mix = parseMixFile(expandmo41);
   assert.strictEqual(mix.simpleHeader, false);
   assert.strictEqual(mix.encrypted, false);
@@ -392,7 +396,7 @@ test('MIX 新式头 + 局部文件名库：expandmo41.mix（26 条，名字反�
   }
 });
 
-test('MIX 容错：expandmo22.mix 的 body 大小字段偏大时给出告警但仍可解析', { skip: skipNoGame }, () => {
+test('MIX 容错：expandmo22.mix 的 body 大小字段偏大时给出告警但仍可解析', { skip: skipNoGame || skipNoExpandmo22 }, () => {
   const mix = parseMixFile(expandmo22);
   assert.strictEqual(mix.files.length, 6);
   assert.ok(mix.warnings.length > 0, '应提示 body 大小与文件长度不一致');

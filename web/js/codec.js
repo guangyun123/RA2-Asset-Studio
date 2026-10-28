@@ -144,6 +144,15 @@
         transparent: rdU32(buf, o + 12),
         offset: rdU32(buf, o + 20),
       };
+      // 空帧：w=0 或 h=0（末尾占位 / 拼接断点）。
+      // 这类帧的头里没有尺寸也没有有效 offset，不能当普通帧解码 —— 否则会去读
+      // 帧表/越界数据，画出来是"垃圾剪影"（SHP Builder 的 289 帧就是这样来的）。
+      if (!f.w || !f.h) {
+        f.empty = true;
+        f.pixels = new Uint8Array(0);
+        frames.push(f);
+        continue;
+      }
       let start = f.offset;
       if (start < headersEnd || start >= buf.length) start = cursor;
       if (start >= buf.length) start = headersEnd;
@@ -155,10 +164,106 @@
     return { flag: flag, width: width, height: height, frames: frames };
   };
 
+  /**
+   * RA2 的 8 种玩家颜色（rules.ini [Colors] 段的基础色）。
+   * 每个颜色会展开成 16 个色阶，填进调色板索引 16..31（VPL header 的 16/31 也是这个区间）。
+   */
+  Codec.HOUSE_COLORS = [
+    { key: 'none',    label: '原始（不替换）',  rgb: null },
+    // ---- RA2 标准 8 色（rules.ini [Colors] 段）----
+    { key: 'gold',    label: '金色 Gold',      rgb: [255, 215, 0] },
+    { key: 'red',     label: '红色 Red',       rgb: [255, 30, 30] },
+    { key: 'blue',    label: '蓝色 Blue',      rgb: [40, 90, 255] },
+    { key: 'green',   label: '绿色 Green',     rgb: [40, 200, 60] },
+    { key: 'orange',  label: '橙色 Orange',    rgb: [255, 140, 0] },
+    { key: 'purple',  label: '紫色 Purple',    rgb: [160, 60, 220] },
+    { key: 'pink',    label: '粉色 Pink',      rgb: [255, 120, 190] },
+    { key: 'teal',    label: '青色 Teal',      rgb: [0, 200, 200] },
+    // ---- 常见 MOD / 扩展色 ----
+    { key: 'white',   label: '白色 White',     rgb: [245, 245, 245] },
+    { key: 'gray',    label: '灰色 Gray',      rgb: [150, 150, 150] },
+    { key: 'black',   label: '近黑 Black',     rgb: [45, 45, 45] },
+    { key: 'brown',   label: '棕色 Brown',     rgb: [140, 90, 40] },
+    { key: 'lime',    label: '柠檬绿 Lime',    rgb: [150, 255, 60] },
+    { key: 'cyan',    label: '青 Cyan',        rgb: [0, 255, 255] },
+    { key: 'magenta', label: '洋红 Magenta',   rgb: [255, 0, 255] },
+    { key: 'darkred', label: '深红 DarkRed',   rgb: [140, 0, 0] },
+    { key: 'darkblue',label: '深蓝 DarkBlue',  rgb: [0, 0, 150] },
+    { key: 'olive',   label: '橄榄 Olive',     rgb: [120, 120, 0] },
+    { key: 'navy',    label: '海军蓝 Navy',    rgb: [0, 45, 95] },
+    { key: 'maroon',  label: '栗色 Maroon',    rgb: [110, 30, 30] },
+    { key: 'custom',  label: '自定义 RGB…',    rgb: null },
+  ];
+
+  /** 把基础色展开成 16 个色阶（暗 → 亮），对应索引 16..31 */
+  Codec.houseRamp = function (rgb) {
+    const out = [];
+    for (let i = 0; i < 16; i++) {
+      // 亮度从 0.30 线性升到 1.0；同时往白里稍微提一点，避免彩色太脏
+      const t = i / 15;
+      const l = 0.30 + t * 0.70;
+      const w = Math.max(0, (t - 0.75) / 0.25) * 0.15;   // 最后几档往白偏
+      out.push([
+        Math.round(rgb[0] * l + 255 * w * (1 - l)),
+        Math.round(rgb[1] * l + 255 * w * (1 - l)),
+        Math.round(rgb[2] * l + 255 * w * (1 - l)),
+      ]);
+    }
+    return out;
+  };
+
+  /**
+   * 生成"替换了所属色"的 LUT。
+   * @param baseLut  原始调色板 LUT（1024 字节）
+   * @param colorKey 见 HOUSE_COLORS 的 key；'none' 或无效值返回 baseLut 副本
+   */
+  Codec.houseLut = function (baseLut, colorKey, customRgb) {
+    const lut = new Uint8Array(baseLut);
+    if (!colorKey || colorKey === 'none') return lut;
+    let rgb = null;
+    if (colorKey === 'custom') {
+      rgb = (customRgb && customRgb.length === 3) ? customRgb : null;
+    } else {
+      const def = Codec.HOUSE_COLORS.find(function (cc) { return cc.key === colorKey; });
+      rgb = def && def.rgb ? def.rgb : null;
+    }
+    if (!rgb) return lut;
+    const ramp = Codec.houseRamp(rgb);
+    for (let i = 0; i < 16; i++) {
+      const idx = 16 + i;
+      const q = idx * 4;
+      lut[q] = ramp[i][0];
+      lut[q + 1] = ramp[i][1];
+      lut[q + 2] = ramp[i][2];
+      // alpha 由调用方按索引判断，这里不动
+    }
+    return lut;
+  };
+
+  /** 影子调色板：把任意 PAL 压成"灰度剪影"（对应 SHP Builder 的影子渲染） */
+  Codec.shadowLut = function () {
+    const lut = new Uint8Array(1024);
+    for (let i = 0; i < 256; i++) {
+      // 索引 1..63 映射到 0..100 的灰阶，索引 0 保持透明
+      const v = i === 0 ? 0 : Math.round(20 + (i / 255) * 80);
+      const q = i * 4;
+      lut[q] = v;
+      lut[q + 1] = v;
+      lut[q + 2] = v;
+      lut[q + 3] = 255;
+    }
+    return lut;
+  };
+
   /** 单帧 → ImageData（透明像素 alpha=0） */
   Codec.frameToImageData = function (frame, lut) {
-    const w = frame.w;
-    const h = frame.h;
+    let w = frame.w | 0;
+    let h = frame.h | 0;
+    // 有些 SHP（例如"多段拼接"或末尾占位帧）会出现 w=0/h=0 的空帧。
+    // new ImageData(buf, 0, 0) 在浏览器里会直接抛错，这里退化成 1x1 全透明。
+    if (w <= 0 || h <= 0) {
+      return new ImageData(new Uint8ClampedArray([0, 0, 0, 0]), 1, 1);
+    }
     const rgba = new Uint8ClampedArray(w * h * 4);
     const px = frame.pixels;
     for (let i = 0, n = w * h; i < n; i++) {
@@ -175,6 +280,21 @@
 
   /** 把帧画到 canvas（自动套棋盘背景由 CSS 负责） */
   Codec.drawFrame = function (canvas, frame, lut, scale) {
+    if (frame && (frame.empty || !frame.w || !frame.h)) {
+      // 空帧：画个占位，别让 canvas 尺寸变 0 或 ImageData 报错
+      const s0 = Math.max(1, scale || 1);
+      canvas.width = Math.max(1, 32 * s0);
+      canvas.height = Math.max(1, 32 * s0);
+      const c0 = canvas.getContext('2d');
+      c0.fillStyle = '#2a2a2a';
+      c0.fillRect(0, 0, canvas.width, canvas.height);
+      c0.strokeStyle = '#555';
+      c0.beginPath();
+      c0.moveTo(0, 0); c0.lineTo(canvas.width, canvas.height);
+      c0.moveTo(canvas.width, 0); c0.lineTo(0, canvas.height);
+      c0.stroke();
+      return;
+    }
     const s = Math.max(1, scale || 1);
     canvas.width = Math.max(1, frame.w * s);
     canvas.height = Math.max(1, frame.h * s);
