@@ -1,4 +1,4 @@
-﻿/* =========================================================================
+/* =========================================================================
    app.js — 启动引导 / 标签页路由 / 模块懒初始化 / 全局错误兜底
    ========================================================================= */
 (function (RA2) {
@@ -282,6 +282,11 @@
     } catch (e) {
       reportError('读取 /api/config 失败', e);
     }
+    // 后端版本号（「关于」对话框用）
+    try {
+      const health = await api.getJson('/api/health');
+      if (health && health.version) RA2.state.version = health.version;
+    } catch (e) { /* 拿不到就留空，关于框有默认值 */ }
     if (RA2.state.config && RA2.state.config.sampleDirs) {
       // 目录浏览默认起点
     }

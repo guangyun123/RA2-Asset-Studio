@@ -324,6 +324,40 @@ function findGlobalMixDatabase(roots: string[], maxDepth = 4): string {
 /** 用户配置文件的落盘位置 */
 export const USER_CONFIG_PATH = join(PROJECT_ROOT, 'out', 'config.json');
 
+/**
+ * out/ 的功能子目录（按面板分类，和 UI 的十个面板对应）。
+ * 启动时预建，这样用户打开 out/ 就能看到结构，而不是等第一次导出才冒出来。
+ */
+export const OUT_SUBDIRS = [
+  'shp', 'shp/export', 'shp/split',
+  'pal',
+  'mix', 'mix/extract',
+  'anim',
+  'skel',
+  'map',
+  'cameo',
+  'style',
+  'batch',
+  'pixel',
+  'mcp',
+  'tmp',
+  'vxl',
+  'render',
+  'png',
+  'user-image',
+] as const;
+
+/** 预建 out/ 的功能子目录（幂等，失败不抛） */
+export function ensureOutDirs(): void {
+  for (const sub of OUT_SUBDIRS) {
+    try {
+      mkdirSync(join(PROJECT_ROOT, 'out', sub), { recursive: true });
+    } catch {
+      /* 忽略：目录不可写时后续写文件会自己报错 */
+    }
+  }
+}
+
 /** 读用户保存的配置（不存在/损坏都返回空对象） */
 export function loadUserConfig(): Partial<ServerConfig> {
   try {
@@ -4166,6 +4200,8 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): boolean {
 // 服务启动
 // ---------------------------------------------------------------------------
 export function startServer(port: number, config: ServerConfig): Promise<{ port: number }> {
+  // 启动即建好 out/ 的分类子目录
+  ensureOutDirs();
   const server = createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
