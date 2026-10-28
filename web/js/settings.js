@@ -134,8 +134,57 @@
   }
 
   /** 打开设置面板 */
+  /** 目录页：显示当前路径 + 浏览 / 保存 / 打开 */
+  function bindDirPane() {
+    const input = document.getElementById('settings-game-dir');
+    const status = document.getElementById('settings-dir-status');
+    if (!input) return;
+
+    const cfg = (RA2.state && RA2.state.config) || {};
+    input.value = cfg.gameDir || '';
+    if (status) status.textContent = cfg.gameDir ? '已设置' : '尚未设置';
+
+    const pickBtn = document.getElementById('settings-pick-dir');
+    if (pickBtn) {
+      pickBtn.addEventListener('click', function () {
+        U.pickGameDir({ onDone: function (dir) {
+          input.value = dir;
+          if (status) status.textContent = '已设置（保存到 out/config.json）';
+        } });
+      });
+    }
+
+    const saveBtn = document.getElementById('settings-save-dir');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', async function () {
+        const dir = String(input.value || '').trim();
+        try {
+          if (!dir) { U.toast('路径不能为空', 'warn'); return; }
+          const r = await RA2.api.postJson('/api/config', { gameDir: dir });
+          if (!r.ok) throw new Error(r.error || '保存失败');
+          RA2.state.config = r.config;
+          if (status) status.textContent = '已保存到 ' + r.path;
+          U.toast('游戏目录已保存', 'ok');
+        } catch (e) {
+          U.toast('保存失败：' + e.message, 'err');
+        }
+      });
+    }
+
+    const openBtn = document.getElementById('settings-open-dir');
+    if (openBtn) {
+      openBtn.addEventListener('click', function () {
+        const dir = String(input.value || '').trim();
+        if (!dir) { U.toast('先填一个路径', 'warn'); return; }
+        if (window.ra2Desktop && window.ra2Desktop.openPath) window.ra2Desktop.openPath(dir);
+        else U.toast('浏览器版不支持打开目录', 'warn');
+      });
+    }
+  }
+
   function open() {
     injectModal();
+    bindDirPane();
     renderShortcuts();
     renderLanguage();
     const modal = document.getElementById('settings-modal');
@@ -161,6 +210,7 @@
           <div class="modal-tabs">
             <button class="modal-tab active" data-stab="shortcuts" id="stab-shortcuts">快捷键</button>
             <button class="modal-tab" data-stab="language" id="stab-language">语言</button>
+            <button class="modal-tab" data-stab="dir" id="stab-dir">目录</button>
             <button class="modal-tab" data-stab="ai" id="stab-ai">AI 助手</button>
           </div>
           <div class="modal-body" style="flex:1;overflow-y:auto;padding:4px 0">
@@ -203,6 +253,27 @@
                 <span class="dim" id="ai-status"></span>
               </div>
             </div>
+            <div id="settings-pane-dir" class="hidden">
+              <p class="hint">
+                游戏目录用来扫描素材（SHP / VXL / HVA / PAL / MIX 等）。
+                设好后，各面板左侧文件浏览器的「游戏目录」按钮会一键跳到这里。
+              </p>
+              <div class="ai-form">
+                <label class="ops-item"><span>当前游戏目录</span>
+                  <input type="text" id="settings-game-dir" class="input" placeholder="未设置" />
+                </label>
+              </div>
+              <div class="toolbar">
+                <button class="btn primary" id="settings-pick-dir">浏览…</button>
+                <button class="btn" id="settings-save-dir">保存路径</button>
+                <button class="btn" id="settings-open-dir">打开目录</button>
+              </div>
+              <p class="hint" style="margin-top:10px">
+                保存后写入 <code>out/config.json</code>，重启仍然生效。<br />
+                桌面版可以直接调系统目录选择器；浏览器版拿不到绝对路径，请手动粘贴。
+              </p>
+              <p class="hint" id="settings-dir-status"></p>
+            </div>
             <div id="settings-pane-language" class="hidden">
               <p class="hint" id="settings-lang-hint">切换后界面文案立即更新（部分面板的说明文字仍在补全中）。</p>
               <div id="settings-langs"></div>
@@ -229,9 +300,12 @@
         document.querySelectorAll('.modal-tab[data-stab]').forEach(function (t) {
           t.classList.toggle('active', t === tab);
         });
-        $('settings-pane-shortcuts').classList.toggle('hidden', which !== 'shortcuts');
-        $('settings-pane-language').classList.toggle('hidden', which !== 'language');
-        $('settings-pane-ai').classList.toggle('hidden', which !== 'ai');
+        // 通用：所有 settings-pane-<key> 按 data-stab 自动显示/隐藏
+        // （之前硬编码三个，加新页忘了改就会"点了没反应"）
+        document.querySelectorAll('[id^="settings-pane-"]').forEach(function (pane) {
+          const key = pane.id.replace(/^settings-pane-/, '');
+          pane.classList.toggle('hidden', key !== which);
+        });
         if (which === 'ai') loadAiConfig();
       });
     });

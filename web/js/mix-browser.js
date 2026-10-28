@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    mix-browser.js — MIX 容器浏览器
    /api/mix/info、/api/mix/extract 由后端 format-mix 实现；
    未就绪时给出明确提示，界面结构保持完整。
@@ -27,6 +27,7 @@
       parse: U.el('mix-parse'),
       extract: U.el('mix-extract'),
       create: U.el('mix-create'),
+      fillNames: U.el('mix-fill-names'),
       summary: U.el('mix-summary'),
       table: U.el('mix-table'),
       log: U.el('mix-log'),
@@ -42,6 +43,7 @@
     if (D.parse) D.parse.addEventListener('click', function () { parseContainer(); });
     if (D.extract) D.extract.addEventListener('click', function () { extractAll(); });
     if (D.create) D.create.addEventListener('click', function () { createMixFlow(); });
+    if (D.fillNames) D.fillNames.addEventListener('click', function () { fillNames(); });
 
     renderSummary(null);
     renderTable(null);
@@ -157,6 +159,40 @@
     }
   }
 
+  /** 用全局文件名库补全只有 ID 的条目 */
+  async function fillNames() {
+    if (!M.path) { U.toast('先选一个 MIX 文件', 'warn'); return; }
+    if (!M.info) { await parseContainer(); if (!M.info) return; }
+    try {
+      U.toast('正在查全局文件名库…');
+      const r = await api.postJson('/api/mix/lookup-names', { path: M.path });
+      if (r.error) throw new Error(r.error);
+      if (r.alreadyComplete) {
+        U.toast('这个包自带文件名库，已经全有名字了', 'ok');
+        return;
+      }
+      let added = 0;
+      (r.files || []).forEach(function (f, i) {
+        if (M.info.files && M.info.files[i] && !M.info.files[i].name && f.name) {
+          M.info.files[i].name = f.name;
+          added++;
+        }
+      });
+      renderSummary(M.info);
+      renderTable(M.info);
+      const nl = String.fromCharCode(10);
+      const msg = added > 0
+        ? ('补全 ' + added + ' 个名字（全局库：' + U.basename(r.globalDb || '') + '）')
+        : ('没有能匹配的名字（' + r.matched + '/' + r.total + '）');
+      U.toast(msg, added > 0 ? 'ok' : 'warn');
+      U.log(D.log, msg, added > 0 ? 'ok' : 'warn');
+    } catch (e) {
+      const first = String(e.message).split(String.fromCharCode(10))[0];
+      U.toast('补全失败：' + first, 'err');
+      U.log(D.log, '补全失败：' + e.message, 'err');
+    }
+  }
+
   function renderSummary(info) {
     if (!D.summary) return;
     U.clear(D.summary);
@@ -172,9 +208,11 @@
     }
     const files = info.files || [];
     const total = files.reduce(function (a, f) { return a + (f.size || 0); }, 0);
+    const named = files.filter(function (f) { return !!f.name; }).length;
     const rows = [
       ['文件名', U.basename(M.path)],
       ['文件数', String(files.length)],
+      ['已知名字', named + ' / ' + files.length + (named === files.length ? '（全部）' : named === 0 ? '（无 LMD，只剩 ID）' : '')],
       ['标志 flags', info.flags === undefined ? '—' : String(info.flags)],
       ['加密', info.encrypted ? '是' : '否'],
       ['内容总大小', U.fmtBytes(total)],
@@ -207,12 +245,15 @@
       return;
     }
     files.forEach(function (f, i) {
+      const hasName = !!f.name;
       tbody.appendChild(U.h('tr', null, [
-        U.h('td', { text: String(i) }),
-        U.h('td', { text: String(f.id === undefined ? '' : f.id) }),
-        U.h('td', { text: String(f.offset === undefined ? '' : f.offset) }),
-        U.h('td', { text: f.size === undefined ? '' : U.fmtBytes(f.size) }),
-        U.h('td', { text: f.name || '' }),
+        U.h('td', { class: 'dim', text: String(i) }),
+        hasName
+          ? U.h('td', { class: 'mono', text: f.name })
+          : U.h('td', { class: 'mono dim', text: f.idHex || ('0x' + (f.id >>> 0).toString(16)), title: 'MIX 只存 32 位哈希 ID，这个包没写 LMD 文件名库，无法还原' }),
+        U.h('td', { class: 'mono dim', text: f.idHex || String(f.id) }),
+        U.h('td', { class: 'mono dim', text: String(f.offset === undefined ? '' : f.offset) }),
+        U.h('td', { class: 'dim', text: f.size === undefined ? '' : U.fmtBytes(f.size) }),
       ]));
     });
   }

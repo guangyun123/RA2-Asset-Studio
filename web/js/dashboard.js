@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    dashboard.js — 总览面板
    素材统计卡片 · API 能力检测（只读探测）· 样本快速载入
    ========================================================================= */
@@ -83,11 +83,29 @@
         U.h('div', { class: 's', text: n ? '可点击样本载入' : '暂无样本' }),
       ]));
     }
-    cards.push(U.h('div', { class: 'card' }, [
-      U.h('div', { class: 'k', text: '游戏目录' }),
-      U.h('div', { class: 'v small', text: cfg.gameDir || '未检测到' }),
-      U.h('div', { class: 's', text: cfg.gameDir ? '扫描来源之一' : '可在后端配置 gameDir' }),
-    ]));
+    {
+      const card = U.h('div', { class: 'card' }, [
+        U.h('div', { class: 'k', text: '游戏目录' }),
+        U.h('div', { class: 'v small', text: cfg.gameDir || '未检测到' }),
+        U.h('div', { class: 's', text: cfg.gameDir ? '扫描来源之一' : '点下面「浏览…」选你的游戏目录' }),
+      ]);
+      const row = U.h('div', { style: 'display:flex;gap:6px;margin-top:8px;flex-wrap:wrap' });
+      const pickBtn = U.h('button', { class: 'btn sm', text: '浏览…', title: '选择红警2 / Mental Omega 游戏目录' });
+      pickBtn.addEventListener('click', function () {
+        U.pickGameDir({ onDone: function () { if (typeof refresh === 'function') refresh(); } });
+      });
+      row.appendChild(pickBtn);
+      if (cfg.gameDir) {
+        const openBtn = U.h('button', { class: 'btn sm', text: '打开', title: '在资源管理器里打开' });
+        openBtn.addEventListener('click', function () {
+          if (window.ra2Desktop && window.ra2Desktop.openPath) window.ra2Desktop.openPath(cfg.gameDir);
+          else U.toast('浏览器版不支持打开目录', 'warn');
+        });
+        row.appendChild(openBtn);
+      }
+      card.appendChild(row);
+      cards.push(card);
+    }
     cards.push(U.h('div', { class: 'card' }, [
       U.h('div', { class: 'k', text: '内置调色板' }),
       U.h('div', { class: 'v', text: String((RA2.state.palettes || []).length) }),

@@ -290,4 +290,49 @@
   };
 
   RA2.util = U;
+
+  /**
+   * 选游戏目录（Electron 走原生对话框；浏览器走 showDirectoryPicker）
+   * 选完自动 POST /api/config 保存，并返回新目录（取消返回 null）
+   */
+  U.pickGameDir = async function (opts) {
+    const o = opts || {};
+    let dir = null;
+
+    // Electron：原生目录选择器
+    if (window.ra2Desktop && typeof window.ra2Desktop.pickDir === 'function') {
+      dir = await window.ra2Desktop.pickDir({ title: o.title || '选择红警2 / Mental Omega 游戏目录' });
+    } else if (window.showDirectoryPicker) {
+      // 浏览器（Chromium）：只能拿到目录句柄，拿不到绝对路径
+      try {
+        const handle = await window.showDirectoryPicker({ mode: 'read' });
+        U.toast('浏览器版拿不到绝对路径，请用桌面版，或在下方的输入框里手动粘贴路径', 'warn');
+        return null;
+      } catch (e) {
+        return null;
+      }
+    } else {
+      // 兜底：手动输入
+      const typed = await U.prompt('输入游戏目录（绝对路径）', RA2.state.config ? RA2.state.config.gameDir : '');
+      if (!typed) return null;
+      dir = String(typed).trim();
+    }
+
+    if (!dir) return null;
+    try {
+      const r = await RA2.api.postJson('/api/config', { gameDir: dir });
+      if (r.ok) {
+        RA2.state.config = r.config;
+        U.toast('游戏目录已设为：' + dir, 'ok');
+        if (typeof o.onDone === 'function') o.onDone(dir);
+        RA2.bus.emit && RA2.bus.emit('config', r.config);
+        return dir;
+      }
+      throw new Error(r.error || '保存失败');
+    } catch (e) {
+      U.toast('设置失败：' + e.message, 'err');
+      return null;
+    }
+  };
+
 })(window.RA2 = window.RA2 || {});

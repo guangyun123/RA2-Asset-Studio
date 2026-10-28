@@ -535,10 +535,15 @@ h4 { font-size: 12px; margin: 0 0 6px; color: var(--text); font-weight: 600; }
 
 /* ---------- 全局提示 ---------- */
 .toasts {
-  position: fixed; right: 18px; bottom: 18px;
-  display: flex; flex-direction: column; gap: 8px; z-index: 999;
+  /* bottom 必须避开右下角的两个球（活动球 right:18px / AI 球 right:132px，都是 bottom:18px，高约 44px） */
+  position: fixed; right: 18px; bottom: 76px;
+  display: flex; flex-direction: column; gap: 8px;
+  z-index: 9500;              /* 要高于 .activity-ball / .ai-ball 的 9000，否则被盖住 */
   max-width: 420px;
+  align-items: flex-end;      /* 从右往左对齐，别撑满 */
+  pointer-events: none;       /* 别挡住下面的按钮点击 */
 }
+.toasts .toast { pointer-events: auto; }
 .toast {
   background: var(--panel2); border: 1px solid var(--border2);
   border-left: 3px solid var(--accent);

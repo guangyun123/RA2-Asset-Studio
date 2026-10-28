@@ -210,6 +210,20 @@
 - `formDialog` 的 `firstInput.select()` 在第一个字段是 `<select>` 时抛 `TypeError`（`<select>` 没有 `.select()` 方法）
 - `loadPal` 函数名写错（实际是 `loadFile`）
 
+### 新增 / 修复（6 轮迭代）
+- **修复 toast 重叠**：`.toasts` 的 `bottom: 18px` 和活动球/AI 球完全重合 → 改 `bottom: 76px` + `z-index: 9500`
+- **MIX 容器显示文件名**：`文件名` 列移到第 2 列；没名字的显示灰色 `0xID`；摘要加「已知名字 X/Y」
+- **新增 `POST /api/mix/lookup-names`**：用全局库（`global mix database.dat`）给只有 ID 的条目补名字
+  - 实测 `expandmo10.mix` 16 个全无名 → 补全 16/16（`motorize.wav` / `burn.wav` …）
+- **MIX 面板加「补全名字」按钮**
+- **新增 `POST /api/config`**：保存游戏目录到 `out/config.json`（重启仍生效）
+- **`defaultConfig()` 优先读用户配置**
+- **总览「游戏目录」卡片加「浏览…」+「打开」按钮**
+- **设置面板加「目录」页**：浏览 / 保存路径 / 打开目录
+- **文件浏览器加「游戏目录」按钮**（每个面板左侧都有，一键跳转）
+- **修复 `settings.js` 的 tab 切换硬编码**：新增页签只认前三个 → 改成 `data-stab` 通用映射
+- **Electron 新增 `ra2-pick-dir` IPC** + preload `pickDir`（原生目录选择器）
+
 ### 调整
 - **移除「地图地块」编辑器 UI**（与 Final Alert 2 重复，且导出 PNG 不能进游戏）
 - 保留 `/api/map/gen-tileset` 地块图集生成（可作贴图素材），移除 `/api/map/render` 的 UI 入口

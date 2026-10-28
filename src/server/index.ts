@@ -1,4 +1,4 @@
-﻿// ======================= 活动记录（可观测性） =======================
+// ======================= 活动记录（可观测性） =======================
 // 目的：外部 Agent（DSH/MCP）调用工坊 API 时，用户在界面上能看到"AI 到底做了什么"。
 // 实现：环形缓冲记录每次调用 + SSE 实时推送。
 
@@ -166,7 +166,7 @@ import { buildOpenAiTools, runTool } from './ai-tools';
 import { validateSkeleton, type Skeleton } from '../engine/skeleton';
 import { renderTilemap } from '../engine/tilemap';
 import { importPngFramesFromDir, importImagesToShp } from '../engine/shp-io';
-import { parseMixFile, extractMix, createMix as createMixArchive } from '../formats/mix';
+import { parseMixFile, extractMix, createMix as createMixArchive , loadMixNameMap } from '../formats/mix';
 import {
   parseVplFile,
   encodeVpl,
@@ -278,11 +278,27 @@ export interface ServerConfig {
   paletteDirs: string[];
 }
 
+/** 用户配置文件的落盘位置 */
+export const USER_CONFIG_PATH = join(PROJECT_ROOT, 'out', 'config.json');
+
+/** 读用户保存的配置（不存在/损坏都返回空对象） */
+export function loadUserConfig(): Partial<ServerConfig> {
+  try {
+    if (!existsSync(USER_CONFIG_PATH)) return {};
+    return JSON.parse(readFileSync(USER_CONFIG_PATH, 'utf8')) as Partial<ServerConfig>;
+  } catch {
+    return {};
+  }
+}
+
 export function defaultConfig(): ServerConfig {
+  const saved = loadUserConfig();
   const gameCandidates = [
+    saved.gameDir,
     'D:\\xlzj\\Mental Omega   3',
     'D:\\xlzj\\Mental Omega   2',
-  ];
+    'D:\\xlzj\\1Mental Omega - 地编',
+  ].filter((x): x is string => !!x);
   const gameDir = gameCandidates.find((p) => existsSync(p)) ?? '';
   return {
     port: 7799,
@@ -740,6 +756,45 @@ const api: Record<string, Handler> = {
       gameDir: ctx.config.gameDir,
       sampleDirs: ctx.config.sampleDirs,
       paletteDirs: ctx.config.paletteDirs,
+    });
+  },
+
+  /**
+   * 保存用户配置（目前主要用来设游戏目录）。
+   *
+   * 参数：{ gameDir?, sampleDirs?, paletteDirs? }
+   * 会写到 out/config.json，重启后仍生效。
+   */
+  'POST /api/config': (ctx) => {
+    const body = (ctx.json ?? {}) as Partial<ServerConfig>;
+    const saved = loadUserConfig();
+
+    // 校验 gameDir
+    if (body.gameDir !== undefined) {
+      const g = String(body.gameDir || '').trim();
+      if (g && !existsSync(g)) throw new Error('目录不存在：' + g);
+      saved.gameDir = g;
+      ctx.config.gameDir = g;
+      // 扫描目录跟着走（保持"扫描来源之一"的语义）
+      const others = (ctx.config.sampleDirs || []).filter((d) => d !== saved.gameDir);
+      const fixtures = join(PROJECT_ROOT, 'test', 'fixtures');
+      ctx.config.sampleDirs = g ? [fixtures, g].filter((x) => x && existsSync(x)) : [fixtures].filter((x) => existsSync(x));
+    }
+    if (Array.isArray(body.sampleDirs)) saved.sampleDirs = body.sampleDirs.map(String);
+    if (Array.isArray(body.paletteDirs)) saved.paletteDirs = body.paletteDirs.map(String);
+
+    mkdirSync(dirname(USER_CONFIG_PATH), { recursive: true });
+    writeFileSync(USER_CONFIG_PATH, JSON.stringify(saved, null, 2), 'utf8');
+
+    sendJson(ctx.res, 200, {
+      ok: true,
+      path: USER_CONFIG_PATH,
+      config: {
+        port: ctx.config.port,
+        gameDir: ctx.config.gameDir,
+        sampleDirs: ctx.config.sampleDirs,
+        paletteDirs: ctx.config.paletteDirs,
+      },
     });
   },
 
@@ -3167,6 +3222,79 @@ const api: Record<string, Handler> = {
     const filter = ctx.json?.filter as string | undefined;
     const result = extractMix(p, outDir, filter);
     sendJson(ctx.res, 200, { ok: true, ...result });
+  },
+  /**
+   * 用全局文件名数据库（global mix database.dat）给 MIX 里只有 ID 的条目补名字。
+   *
+   * 参数：
+   *   path         MIX 文件路径
+   *   globalDb     可选：global mix database.dat 的路径
+   *                （不给就从游戏目录里自动找；再找不到就报错并说明怎么配）
+   *
+   * 说明：MIX 只存 32 位哈希 ID，不存文件名。
+   * 有 LMD 的包能直接还原；没 LMD 的只能靠全局库反查。
+   */
+  'POST /api/mix/lookup-names': (ctx) => {
+    const p = mustPath(ctx.json?.path);
+    const mix = parseMixFile(p);
+    const files = mix.files || [];
+    const named = files.filter((f) => !!f.name).length;
+
+    // 已经全有名字，直接返回
+    if (named === files.length && files.length > 0) {
+      sendJson(ctx.res, 200, {
+        ok: true,
+        alreadyComplete: true,
+        total: files.length,
+        matched: named,
+        files: files.map((f) => ({
+          idHex: '0x' + (f.id >>> 0).toString(16).padStart(8, '0'),
+          name: f.name,
+          source: 'lmd',
+        })),
+      });
+      return;
+    }
+
+    // 找全局库
+    let dbPath = ctx.json?.globalDb ? mustPath(ctx.json.globalDb) : '';
+    if (!dbPath) {
+      // 自动找：游戏目录 / 项目根 / out
+      const cfg = ctx.config;
+      const dirs = [cfg?.gameDir, PROJECT_ROOT, join(PROJECT_ROOT, 'out'), 'D:/xlzj'].filter(Boolean);
+      for (const d of dirs) {
+        const cand = join(String(d), 'global mix database.dat');
+        if (existsSync(cand)) { dbPath = cand; break; }
+      }
+    }
+    if (!dbPath) {
+      throw new Error(
+        '找不到 global mix database.dat。' + '\n' +
+        '这个文件是 XCC 自带的全局文件名库，请：' + '\n' +
+        '  1) 把游戏目录设到「设置 → 素材目录」（推荐），或' + '\n' +
+        '  2) 请求时带 globalDb: "你的路径/global mix database.dat"'
+      );
+    }
+
+    const nameMap = loadMixNameMap(dbPath, 'ra2');
+    let matched = 0;
+    const out = files.map((f) => {
+      if (f.name) return { idHex: '0x' + (f.id >>> 0).toString(16).padStart(8, '0'), name: f.name, source: 'lmd' };
+      const guess = nameMap.get(f.id >>> 0);
+      if (guess) { matched++; return { idHex: '0x' + (f.id >>> 0).toString(16).padStart(8, '0'), name: guess, source: 'global' }; }
+      return { idHex: '0x' + (f.id >>> 0).toString(16).padStart(8, '0'), name: null, source: 'none' };
+    });
+
+    sendJson(ctx.res, 200, {
+      ok: true,
+      alreadyComplete: false,
+      total: files.length,
+      matched: named + matched,
+      fromLmd: named,
+      fromGlobal: matched,
+      globalDb: dbPath,
+      files: out,
+    });
   },
   'POST /api/mix/create': (ctx) => {
     const outPath = String(ctx.json?.outPath ?? join(PROJECT_ROOT, 'out', 'created.mix'));

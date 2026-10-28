@@ -220,6 +220,22 @@ ipcMain.on('ra2-open-path', (event, dir) => {
 
 });
 
+// 选目录（给「设置游戏目录」用）——Electron 原生目录选择器
+ipcMain.handle('ra2-pick-dir', async (_event, opts) => {
+  if (!mainWindow) return null;
+  const o = opts || {};
+  try {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: o.title || '选择目录',
+      defaultPath: o.defaultPath || undefined,
+      properties: ['openDirectory'],
+    });
+    return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+  } catch (_) {
+    return null;
+  }
+});
+
 // 退出软件（页面上的「我不明白（退出）」按钮用）
 ipcMain.on('ra2-quit', () => {
   app.quit();

@@ -59,10 +59,11 @@
     const pathLabel = U.h('div', { class: 'browser-path', text: '目录：—' });
     const upBtn = U.h('button', { class: 'btn mini', text: '上级' });
     const dirRefreshBtn = U.h('button', { class: 'btn mini', text: '刷新目录' });
+    const gameDirBtn = U.h('button', { class: 'btn mini', text: '游戏目录', title: '一键跳到当前设定的游戏目录' });
     const dirList = U.h('div', { class: 'browser-list' });
     const dirBox = U.h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px', flex: '1 1 auto', minHeight: '0' } }, [
       pathLabel,
-      U.h('div', { class: 'browser-tools' }, [upBtn, dirRefreshBtn]),
+      U.h('div', { class: 'browser-tools' }, [upBtn, dirRefreshBtn, gameDirBtn]),
       dirList,
     ]);
 
@@ -141,6 +142,19 @@
         item.addEventListener('click', function () { pick(p); });
         sampleList.appendChild(item);
       }
+    }
+
+    // 「游戏目录」按钮：一键跳到配置里的 gameDir
+    if (gameDirBtn) {
+      gameDirBtn.addEventListener('click', function () {
+        const g = (RA2.state.config && RA2.state.config.gameDir) || '';
+        if (!g) {
+          U.toast('还没设置游戏目录，去「总览」点「浏览…」选一个', 'warn');
+          return;
+        }
+        state.dirPath = g;
+        renderDir();
+      });
     }
 
     // ---------------- 目录浏览 ----------------
