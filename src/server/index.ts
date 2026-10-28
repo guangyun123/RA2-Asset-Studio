@@ -1128,7 +1128,22 @@ const api: Record<string, Handler> = {
     const frames: ShpFrame[] = (raw.frames as Array<Record<string, unknown>>).map((f, i) => {
       const w = Number(f.width) | 0;
       const h = Number(f.height) | 0;
-      if (!(w > 0 && h > 0)) throw new Error(`第 ${i} 帧尺寸非法`);
+      // 空帧（w/h 为 0）：真实 SHP 里存在（末尾占位 / 拼接断点），照原样写回。
+      if (!(w > 0 && h > 0)) {
+        return {
+          header: {
+            x: Number(f.x ?? 0) | 0,
+            y: Number(f.y ?? 0) | 0,
+            width: 0,
+            height: 0,
+            compression: 3,
+            transparent: 0,
+            dataOffset: 0,
+          },
+          pixels: new Uint8Array(0),
+          empty: true,
+        } as ShpFrame;
+      }
       const pixels = f.pixelsBase64
         ? Buffer.from(String(f.pixelsBase64), 'base64')
         : Buffer.from(String(f.pixels ?? ''), 'binary');

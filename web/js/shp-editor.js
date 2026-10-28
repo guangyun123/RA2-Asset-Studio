@@ -978,16 +978,29 @@
       width: S.shp.width,
       height: S.shp.height,
       frames: S.shp.frames.map(function (f) {
+        // 前端 Codec 解出来的帧是"扁平"的（f.x / f.y / f.w / f.h），
+        // 后端 parse 出来的帧是嵌套的（f.header.x …）。两种都要认，
+        // 否则 f.header 是 undefined → 保存时崩在 "reading 'x'"。
+        const hdr = f.header || {};
+        const w = hdr.width ?? f.w ?? S.shp.width;
+        const h = hdr.height ?? f.h ?? S.shp.height;
+        const pixels = f.pixels || new Uint8Array(0);
+        let b64 = '';
+        if (U.base64FromBytes) {
+          b64 = U.base64FromBytes(pixels);
+        } else {
+          let bin = '';
+          for (let i = 0; i < pixels.length; i++) bin += String.fromCharCode(pixels[i]);
+          b64 = btoa(bin);
+        }
         return {
-          x: f.header.x,
-          y: f.header.y,
-          width: f.header.width,
-          height: f.header.height,
-          pixelsBase64: U.base64FromBytes ? U.base64FromBytes(f.pixels) : (function () {
-            let s = '';
-            for (let i = 0; i < f.pixels.length; i++) s += String.fromCharCode(f.pixels[i]);
-            return btoa(s);
-          })(),
+          x: hdr.x ?? f.x ?? 0,
+          y: hdr.y ?? f.y ?? 0,
+          width: w,
+          height: h,
+          // 空帧（w/h 为 0）没有像素，交给后端按空帧写
+          pixelsBase64: b64,
+          empty: !w || !h,
         };
       }),
     };
