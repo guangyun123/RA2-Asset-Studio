@@ -99,6 +99,8 @@
       sel.appendChild(U.h('option', { value: o.value, text: o.label }));
     });
     sel.value = opts[0].value;
+    // 「↻ 重新载入调色板」：新建的 .pal 不用重启
+    api.palette.refreshButton(sel, function () { return fillPalettes(); });
   }
 
   // ---------------------------------------------------------------------

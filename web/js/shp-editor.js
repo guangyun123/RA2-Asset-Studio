@@ -65,7 +65,7 @@
         path, width: w, height: h2, anchor,
       });
       if (!r.ok) throw new Error(r.error || '扩大失败');
-      U.log('扩大画布：' + r.from.width + '×' + r.from.height + ' → ' + r.to.width + '×' + r.to.height + '（' + r.anchor + '）→ ' + r.outPath);
+      U.log(D.log, '扩大画布：' + r.from.width + '×' + r.from.height + ' → ' + r.to.width + '×' + r.to.height + '（' + r.anchor + '）→ ' + r.outPath, 'ok');
       U.toast('已另存为 ' + r.outPath.split(/[\\/]/).pop(), 'ok');
       await loadShp(r.outPath);
     } catch (e) {
@@ -277,6 +277,10 @@
   async function initPalette() {
     await api.palette.ensureBuiltin();
     api.palette.fillSelect(D.palSelect);
+    // 「↻ 重新载入调色板」：新建的 .pal 不用重启就能出现
+    api.palette.refreshButton(D.palSelect, function () {
+      return api.palette.fillSelect(D.palSelect);
+    });
     if (!RA2.state.palette) {
       const p = api.palette.pickDefault();
       if (p) {

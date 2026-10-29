@@ -933,3 +933,32 @@ h4 { font-size: 12px; margin: 0 0 6px; color: var(--text); font-weight: 600; }
   image-rendering: pixelated;
   cursor: crosshair;
 }
+
+
+/* 调色板「↻ 重新载入」按钮 */
+.pal-refresh {
+  min-width: 60px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 26px;
+  white-space: nowrap;
+  opacity: 0.85;
+  transition: opacity .15s, background .15s;
+}
+.pal-refresh:hover { opacity: 1; }
+.pal-refresh:disabled { opacity: .4; }
+
+
+/* 调色板下拉 + 刷新按钮同一行 */
+.pal-refresh-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pal-refresh-row > select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pal-refresh-row > .pal-refresh {
+  flex: 0 0 auto;
+}

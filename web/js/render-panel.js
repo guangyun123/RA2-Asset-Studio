@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    render-panel.js — VXL + HVA + 调色板 → 8 方向渲染出图
    依赖后端 /api/vxl/render、/api/vxl/render-8、/api/vxl/to-shp
    （render-engine 队友实现中，未就绪时给出明确提示，表单保持可用）
@@ -104,6 +104,8 @@
     fill(D.pal, palItems, false);
 
     if (D.pal && RA2.state.palettePath) D.pal.value = RA2.state.palettePath;
+    // 「↻ 重新载入调色板」：新建的 .pal 不用重启
+    api.palette.refreshButton(D.pal, function () { fillSelects(); });
 
     // 若用户已在其它面板加载过文件，默认带上
     if (D.vxl) {

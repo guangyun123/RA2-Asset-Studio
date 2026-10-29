@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    api.js — HTTP API 封装 + 共享调色板管理
    约定：JSON 接口统一抛 ApiError；二进制接口返回 Blob / ArrayBuffer。
    对「后端尚未接入」的接口用 tryGet/tryPost，不抛异常，返回 { ok:false, status:404 }。
@@ -240,6 +240,58 @@
       const data = await api.palBuiltin();
       RA2.state.palettes = (data && data.palettes) || [];
       return RA2.state.palettes;
+    },
+
+    /**
+     * 强制重新拉取调色板列表（新建的 .pal 立刻可见）。
+     * 同时重拉 scan，因为 SHP/VXL 面板的"样本"项来自 scan。
+     */
+    reload: async function () {
+      const tasks = [palette.ensureBuiltin(true)];
+      if (RA2.ensureScan) tasks.push(RA2.ensureScan(true));
+      await Promise.all(tasks);
+      return RA2.state.palettes || [];
+    },
+
+    /**
+     * 在 <select> 旁边插一个「↻ 重新载入」按钮。
+     * @param {HTMLSelectElement} sel  调色板下拉
+     * @param {Function} onAfter       刷新成功后的回调（通常重新 fillSelect）
+     * @param {Object} [opts]          { label, title }
+     */
+    refreshButton: function (sel, onAfter, opts) {
+      if (!sel || sel.dataset.palRefresh === '1') return null;
+      sel.dataset.palRefresh = '1';
+      const o = opts || {};
+      const btn = U.h('button', {
+        class: 'btn sm pal-refresh',
+        type: 'button',
+        title: o.title || '重新载入调色板列表（新建的 .pal 会立刻出现，不用重启软件）',
+        text: o.label || '↻ 刷新',
+      });
+      // 用 flex 行包住 select + 按钮，保证同一行
+      if (sel.parentNode && !sel.parentNode.classList.contains('pal-refresh-row')) {
+        const row = U.h('div', { class: 'pal-refresh-row' });
+        sel.parentNode.insertBefore(row, sel);
+        row.appendChild(sel);
+        row.appendChild(btn);
+      } else if (sel.parentNode) {
+        sel.parentNode.appendChild(btn);
+      }
+      btn.addEventListener('click', async function () {
+        if (btn.disabled) return;
+        U.busy(btn, true, '…');
+        try {
+          const list = await palette.reload();
+          if (onAfter) await onAfter();
+          U.toast('调色板已重新载入（' + list.length + ' 个）', 'ok');
+        } catch (e) {
+          U.toast('重新载入失败：' + e.message, 'err');
+        } finally {
+          U.busy(btn, false);
+        }
+      });
+      return btn;
     },
 
     /** 加载某个 .pal 到全局状态，返回 { path, rgb6 } */

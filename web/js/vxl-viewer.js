@@ -71,7 +71,7 @@
     try {
       const r = await api.postJson('/api/vxl/expand', body);
       if (!r.ok) throw new Error(r.error || '扩大失败');
-      U.log('扩大网格：' + r.from.x + '×' + r.from.y + '×' + r.from.z + ' → ' + r.to.x + '×' + r.to.y + '×' + r.to.z + '（移动 ' + r.voxelsMoved + ' 体素）→ ' + r.outPath);
+      U.log(D.log, '扩大网格：' + r.from.x + '×' + r.from.y + '×' + r.from.z + ' → ' + r.to.x + '×' + r.to.y + '×' + r.to.z + '（移动 ' + r.voxelsMoved + ' 体素）→ ' + r.outPath);
       U.toast('已另存为 ' + r.outPath.split(/[\\/]/).pop(), 'ok');
       await loadVxl(r.outPath);
     } catch (e) {
@@ -312,6 +312,9 @@
     try {
       await api.palette.ensureBuiltin();
       api.palette.fillSelect(D.palSel);
+      api.palette.refreshButton(D.palSel, function () {
+        return api.palette.fillSelect(D.palSel);
+      });
       if (!RA2.state.palette) {
         const p = api.palette.pickDefault();
         if (p) await api.palette.load(p);
