@@ -183,8 +183,31 @@ import {
   Vpl,
 } from '../formats/vpl';
 
-const WEB_ROOT = resolve(__dirname, '..', '..', '..', 'web');
-const PROJECT_ROOT = resolve(__dirname, '..', '..', '..');
+/**
+ * 项目根目录。
+ *
+ * 不能写死 resolve(__dirname,'..','..','..')：
+ *   开发版  __dirname = <root>/dist/src/server   → 3 个 .. 到 <root>     ✅
+ *   打包版  __dirname = <app>/dist/src/server   → 3 个 .. 到 <app>/dist  ❌（out/ 和 web/ 都在 <app>）
+ * 改为向上找 package.json：两个环境都能落到真正含 out/ 与 web/ 的那一层。
+ */
+function findProjectRoot(start: string): string {
+  let dir = start;
+  for (let i = 0; i < 10; i++) {
+    try {
+      if (existsSync(join(dir, 'package.json'))) return dir;
+    } catch {
+      /* 忽略 */
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return resolve(start, '..', '..', '..');
+}
+const PROJECT_ROOT = findProjectRoot(__dirname);
+/** 静态资源目录：跟着 PROJECT_ROOT 走，避免打包版算到 app/dist/web */
+const WEB_ROOT = join(PROJECT_ROOT, 'web');
 
 /** AI 配置存储（Key 只在后端，前端只看脱敏值） */
 const aiStore = new AiStore({ filePath: join(PROJECT_ROOT, 'out', 'ai-config.json') });
