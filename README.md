@@ -165,7 +165,7 @@ reference/       逆向参考资料（解压的参考源码，不参与构建）
 ### 标定资料（下一轮迭代用）
 
 `test/output/ref-units/` 内含从 `ra2.mix → local.mix` 提取的真实单位：
-- `gtnk`（灰熊）、`mtnk`（幻影）、`htnk`（天启）的 `.vxl` / `.hva`
+- `gtnk`、`mtnk`、`htnk`的 `.vxl` / `.hva`
 - `MEASUREMENTS.md`：每节的尺寸 / voxelSize / det / tailer.unknown / HVA 矩阵 / 8 方向渲染包围盒
 
 实测要点（供 `pxPerUnit` 与方向 0 朝向标定）：
