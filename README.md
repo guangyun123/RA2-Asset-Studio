@@ -29,7 +29,7 @@
 | 设置 / i18n | 快捷键自定义（19 项，含冲突检测）+ 中英双语骨架（[docs/I18N.md](docs/I18N.md)） | ✅ |
 | Electron 桌面版 | 独立窗口 + 中文菜单 + 便携打包（含启动器） | ✅ |
 
-**测试**：168 项（`npm test`），覆盖真实游戏样本 ECM.shp / sqdg_w.shp / xv-24.vxl / xv-24.hva / expandmo*.mix / ra2.mix / voxels.vpl / ra2md.csf / stringtable05.csf。
+**测试**：171 项（`npm test`），覆盖真实游戏样本 ECM.shp / sqdg_w.shp / xv-24.vxl / xv-24.hva / expandmo*.mix / ra2.mix / voxels.vpl / ra2md.csf（样本不随仓库分发，见下）。
 
 ## 已知限制
 

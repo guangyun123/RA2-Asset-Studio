@@ -59,19 +59,24 @@ const ROOT = join(__dirname, '..', '..');
  * 真实样本来源：优先 `test/fixtures/`，其次环境变量 `RA2_GAME_DIR`（游戏根目录）。
  * 都没有就自动 skip —— 开源包不带游戏原版文件。
  */
-const GAME_DIR = process.env.RA2_GAME_DIR || 'D:\\xlzj\\Mental Omega   3';
+/**
+ * 真实样本只从 `test/fixtures/` 或环境变量取 —— 仓库里不放任何游戏 / MOD 的样本。
+ * `RA2_GAME_DIR` 指向游戏目录（会自动取其中的 `ra2md.csf`）；`RA2_CN_CSF` 直接给中文样本路径。
+ * 都没有就自动 skip，纯内存用例（编解码 / 分组 / 改名）始终运行。
+ */
+const GAME_DIR = process.env.RA2_GAME_DIR || '';
+const CN_FILE = process.env.RA2_CN_CSF || '';
 
 /** 真实样本候选路径 */
-const SAMPLE_CANDIDATES = [
+const SAMPLE_CANDIDATES: string[] = [
   join(ROOT, 'test', 'fixtures', 'ra2md-sample.csf'),
-  join(GAME_DIR, 'ra2md.csf'),
-  'D:\\xlzj\\红警2modder工具箱\\GodWar AI\\ra2md.csf',
+  ...(GAME_DIR ? [join(GAME_DIR, 'ra2md.csf')] : []),
 ];
 const SAMPLE_PATH = SAMPLE_CANDIDATES.find((p) => existsSync(p));
 
-const CN_CANDIDATES = [
+const CN_CANDIDATES: string[] = [
   join(ROOT, 'test', 'fixtures', 'cn-sample.csf'),
-  join(GAME_DIR, 'stringtable05.csf'),
+  ...(CN_FILE ? [CN_FILE] : []),
 ];
 const CN_PATH = CN_CANDIDATES.find((p) => existsSync(p));
 
@@ -140,19 +145,20 @@ test('CSF：单条表的字节布局（含 ~c 编码）逐字节核对', () => {
 });
 
 test('CSF：合成表 round-trip 与文本还原', () => {
+  // 全部用自造文本，不引用任何游戏 / MOD 的实际内容
   const csf = createEmptyCsf(9);
-  csfSet(csf, 'NAME:MTNK', '灰熊坦克');
-  csfSet(csf, 'GUI:OK', '确定');
-  csfSet(csf, 'MSG:PingInfo', 'Ping = %dms');
+  csfSet(csf, 'GROUP:UNIT', '示例单位甲');
+  csfSet(csf, 'GUI:OK', '示例按钮');
+  csfSet(csf, 'MSG:SAMPLE', 'Sample %d');
   csfSet(csf, 'TXT:EMPTY', '');
 
   const buf = encodeCsf(csf);
   const back = decodeCsf(buf);
   assert.strictEqual(back.language, 9);
   assert.strictEqual(back.entries.length, 4);
-  assert.strictEqual(csfGet(back, 'NAME:MTNK'), '灰熊坦克');
-  assert.strictEqual(csfGet(back, 'GUI:OK'), '确定');
-  assert.strictEqual(csfGet(back, 'MSG:PingInfo'), 'Ping = %dms');
+  assert.strictEqual(csfGet(back, 'GROUP:UNIT'), '示例单位甲');
+  assert.strictEqual(csfGet(back, 'GUI:OK'), '示例按钮');
+  assert.strictEqual(csfGet(back, 'MSG:SAMPLE'), 'Sample %d');
   assert.strictEqual(csfGet(back, 'TXT:EMPTY'), '');
 
   // 再编一次字节完全一致（幂等）
@@ -227,21 +233,21 @@ test('CSF：批量写入与删除统计正确', () => {
 
 test('CSF：删除 / 改名 / 搜索', () => {
   const csf = createEmptyCsf();
-  csfSet(csf, 'NAME:GTNK', '灰熊坦克');
-  csfSet(csf, 'NAME:MTNK', '幻影坦克');
+  csfSet(csf, 'GROUP:ITEM_A', '示例文本甲');
+  csfSet(csf, 'GROUP:ITEM_B', '示例文本乙');
   csfSet(csf, 'MSG:GREETING', 'Hello');
 
-  assert.strictEqual(csfDelete(csf, 'NAME:MTNK'), true);
-  assert.strictEqual(csfDelete(csf, 'NAME:MTNK'), false);
+  assert.strictEqual(csfDelete(csf, 'GROUP:ITEM_B'), true);
+  assert.strictEqual(csfDelete(csf, 'GROUP:ITEM_B'), false);
   assert.strictEqual(csf.entries.length, 2);
 
-  assert.strictEqual(csfRename(csf, 'NAME:GTNK', 'NAME:GRIZZLY'), true);
-  assert.strictEqual(csfGet(csf, 'NAME:GRIZZLY'), '灰熊坦克');
-  assert.throws(() => csfRename(csf, 'NAME:GRIZZLY', 'MSG:GREETING'), /已存在/);
+  assert.strictEqual(csfRename(csf, 'GROUP:ITEM_A', 'GROUP:ITEM_C'), true);
+  assert.strictEqual(csfGet(csf, 'GROUP:ITEM_C'), '示例文本甲');
+  assert.throws(() => csfRename(csf, 'GROUP:ITEM_C', 'MSG:GREETING'), /已存在/);
 
   // 文本命中
-  assert.strictEqual(csfSearch(csf, '灰熊').length, 1);
-  assert.strictEqual(csfSearch(csf, '灰熊', { inText: false }).length, 0, '关掉文本搜索就不该命中');
+  assert.strictEqual(csfSearch(csf, '示例文本甲').length, 1);
+  assert.strictEqual(csfSearch(csf, '示例文本甲', { inText: false }).length, 0, '关掉文本搜索就不该命中');
   // 标签命中
   assert.strictEqual(csfSearch(csf, 'greeting').length, 1);
   assert.strictEqual(csfSearch(csf, 'greeting', { inLabel: false }).length, 0, '关掉标签搜索就不该命中');
@@ -316,7 +322,7 @@ test('CSF：JSON 往返', () => {
 });
 
 test('CSF：标签名校验与序列化报错', () => {
-  assert.strictEqual(isValidCsfLabel('NAME:MTNK'), true);
+  assert.strictEqual(isValidCsfLabel('GROUP:ITEM_B'), true);
   assert.strictEqual(isValidCsfLabel('a'), true);
   assert.strictEqual(isValidCsfLabel(''), false);
   assert.strictEqual(isValidCsfLabel('中文标签'), false);
@@ -334,11 +340,11 @@ test('CSF：语言表', () => {
 });
 
 test('CSF：标签分类型（冒号优先，其次下划线）', () => {
-  assert.strictEqual(csfGroupOf('NAME:MTNK'), 'NAME');
-  assert.strictEqual(csfGroupOf('MSG:PingInfo'), 'MSG');
+  assert.strictEqual(csfGroupOf('GROUP:ITEM_B'), 'GROUP');
+  assert.strictEqual(csfGroupOf('MSG:SAMPLE'), 'MSG');
   assert.strictEqual(csfGroupOf('STT:Player'), 'STT');
   assert.strictEqual(csfGroupOf('TXT_TEST_UINAME'), 'TXT');
-  assert.strictEqual(csfGroupOf('SGS:0'), 'SGS');
+  assert.strictEqual(csfGroupOf('ABC:0'), 'ABC');
   assert.strictEqual(csfGroupOf('plainlabel'), '其他');
   assert.strictEqual(csfGroupOf(''), '其他');
   assert.strictEqual(csfGroupOf(':bad'), '其他');
@@ -356,20 +362,20 @@ test('CSF：标签分类型（冒号优先，其次下划线）', () => {
 });
 
 test('CSF：标签拆成「类型 + 名称」（界面保护前缀用）', () => {
-  assert.deepStrictEqual(csfSplitLabel('VOX:ceva047'), { group: 'VOX', name: 'ceva047' });
-  assert.deepStrictEqual(csfSplitLabel('NAME:MTNK'), { group: 'NAME', name: 'MTNK' });
+  assert.deepStrictEqual(csfSplitLabel('ABC:item1'), { group: 'ABC', name: 'item1' });
+  assert.deepStrictEqual(csfSplitLabel('GROUP:ITEM_B'), { group: 'GROUP', name: 'ITEM_B' });
   assert.deepStrictEqual(csfSplitLabel('MYLABEL'), { group: '', name: 'MYLABEL' });
   assert.deepStrictEqual(csfSplitLabel(':bad'), { group: '', name: ':bad' });
   assert.deepStrictEqual(csfSplitLabel(''), { group: '', name: '' });
 
   // 拆了再拼必须还原
-  for (const l of ['VOX:ceva047', 'NAME:MTNK', 'MYLABEL', 'TXT_A_B', 'a:b:c']) {
+  for (const l of ['ABC:item1', 'GROUP:ITEM_B', 'MYLABEL', 'TXT_A_B', 'a:b:c']) {
     const s = csfSplitLabel(l);
     assert.strictEqual(csfJoinLabel(s.group, s.name), l, `往返失败: ${l}`);
   }
   // 拼接的容错
-  assert.strictEqual(csfJoinLabel('VOX:', 'ceva047'), 'VOX:ceva047');
-  assert.strictEqual(csfJoinLabel(' VOX ', ' ceva047 '), 'VOX:ceva047');
+  assert.strictEqual(csfJoinLabel('ABC:', 'item1'), 'ABC:item1');
+  assert.strictEqual(csfJoinLabel(' ABC ', ' item1 '), 'ABC:item1');
   assert.strictEqual(csfJoinLabel('', 'plain'), 'plain');
   assert.strictEqual(csfJoinLabel('', ''), '');
 });
@@ -378,10 +384,9 @@ test('CSF：真实样本的类型分组数量与合计', { skip: skipNoSample },
   const csf = parseCsfFile(SAMPLE_PATH!);
   const g = csfGroups(csf);
   assert.ok(g.length > 8, `类型数应多于 8，实际 ${g.length}`);
-  // ra2md.csf 实测分布（4854 条 / 13 类）：NAME 1756 / VOX 1204 / TXT 623 / GUI 614 / STT 427 …
-  const name = g.find((x) => x.name === 'NAME');
-  assert.ok(name && name.count > 1000, `NAME 类型应上千条，实际 ${name ? name.count : 0}`);
-  assert.strictEqual(g[0].name, 'NAME', '最大分组应为 NAME');
+  // 具体分布随样本而定，这里只验证结构性质
+  const name = g[0];
+  assert.ok(name && name.count > 100, `最大分组应有上百条，实际 ${name ? name.count : 0}`);
   const msg = g.find((x) => x.name === 'MSG');
   assert.ok(msg && msg.count >= 50, `MSG 类型应至少 50 条，实际 ${msg ? msg.count : 0}`);
   assert.strictEqual(g.reduce((a, b) => a + b.count, 0), csf.entries.length, '分组计数合计应等于总条目数');
@@ -413,31 +418,47 @@ test('CSF：真实样本 round-trip 字节完全一致', { skip: skipNoSample },
   assert.strictEqual(Buffer.compare(Buffer.from(encoded), Buffer.from(raw)), 0);
 });
 
-test('CSF：真实样本里的已知条目（~c 解码正确性）', { skip: skipNoSample }, () => {
+test('CSF：真实样本的文本解码正确（不依赖具体内容）', { skip: skipNoSample }, () => {
   const csf = parseCsfFile(SAMPLE_PATH!);
-  assert.strictEqual(csfGet(csf, 'MSG:PingInfo'), 'Ping = %dms');
-  // 单位等级文字：MO 中文版把这几条汉化了；英文原版是 Healthy / Mixed / Elite
-  const healthy = csfGet(csf, 'MSG:Healthy');
-  assert.ok(healthy === '健全' || healthy === 'Healthy', `MSG:Healthy 实际值: ${healthy}`);
-  const elite = csfGet(csf, 'MSG:Elite');
-  assert.ok(elite === '精英级' || elite === 'Elite', `MSG:Elite 实际值: ${elite}`);
+  // 不断言任何具体文本 —— 样本来自游戏 / MOD，内容不该进仓库。
+  // 只验证「解码是可读文本」这一特征：
+  // 1) 漏了 ~c 取反时，ASCII 会变成 U+FFxx（如 'A' 0x41 → 0xFFBE），整条会退化成怪字符
+  // 2) 正常解码下绝大多数条目应有非空文本
+  const nonEmpty = csf.entries.filter((e) => e.text.length > 0).length;
+  const ratio = nonEmpty / csf.entries.length;
+  assert.ok(ratio > 0.9, `非空文本只占 ${(ratio * 100).toFixed(1)}%，解码可能不对`);
+  assert.ok(
+    csf.entries.slice(0, 300).every((e) => /^[\x20-\x7e]+$/.test(e.label)),
+    '标签应全为 ASCII 可见字符'
+  );
+  // 3) 未取反的特征：ASCII（0x20~0x7E）取反后会落在 U+FF81~U+FFDF。
+  //    注意不能把范围放宽到 U+FF00 起 —— 中文全角标点（！，（）等）本来就在那一区，会误判。
+  const garbled = csf.entries.filter(
+    (e) => e.text.length > 0 && /^[\uFF81-\uFFDF]+$/.test(e.text)
+  ).length;
+  assert.strictEqual(garbled, 0, `有 ${garbled} 条疑似未取反（全是 U+FF81~U+FFDF）`);
 });
 
-test('CSF：中文样本文本正确（UTF-16 ~c 不是 GBK）', { skip: skipNoCn }, () => {
+test('CSF：中文样本确实是 UTF-16（~c）而不是 GBK', { skip: skipNoCn }, () => {
   const csf = parseCsfFile(CN_PATH!);
-  const first = csf.entries[0];
-  assert.strictEqual(first.label, 'SGS:0');
-  assert.strictEqual(first.text, '三国杀');
-  const s2 = csfGet(csf, 'SGS:1');
-  assert.ok(s2 && s2.includes('身份'), `SGS:1 应含「身份」，实际: ${s2?.slice(0, 40)}`);
-  assert.strictEqual(csfStats(csf).cjkEntries >= 2, true);
+  const stats = csfStats(csf);
+  assert.ok(stats.entryCount > 0, '样本应有条目');
+  // 若按 GBK 误解码，中文不会落进「中日韩」判断区间，这里会为 0
+  assert.ok(stats.cjkEntries > 0, '中文样本里应能识别出中日韩字符');
+  // 结构层面仍然字节级可还原
+  assert.strictEqual(
+    Buffer.compare(Buffer.from(encodeCsf(csf)), Buffer.from(readFileSync(CN_PATH!))),
+    0
+  );
 });
 
 test('CSF：真实样本改一条后写回，能再读出来（覆写已实测）', { skip: skipNoSample }, () => {
   const raw = readFileSync(SAMPLE_PATH!);
   const csf = decodeCsf(raw);
-  const original = csfGet(csf, 'MSG:Critical');
-  const r = csfSet(csf, 'MSG:Critical', '测试覆写');
+  // 用样本里的第一条做靶子（不硬编码任何标签名与文本）
+  const target = csf.entries[0].label;
+  const original = csfGet(csf, target);
+  const r = csfSet(csf, target, '测试覆写');
   assert.strictEqual(r.created, false);
   assert.strictEqual(r.previous, original);
 
@@ -447,7 +468,7 @@ test('CSF：真实样本改一条后写回，能再读出来（覆写已实测�
   assert.strictEqual(bytes.length, raw.length + delta);
 
   const back = decodeCsf(bytes);
-  assert.strictEqual(csfGet(back, 'MSG:Critical'), '测试覆写');
+  assert.strictEqual(csfGet(back, target), '测试覆写');
   assert.strictEqual(back.entries.length, csf.entries.length);
 });
 
@@ -461,8 +482,8 @@ test('CSF：真实样本新增一条（追加）后仍能完整解析', { skip: 
   const back = decodeCsf(encodeCsf(csf));
   assert.strictEqual(back.entries.length, before + 1);
   assert.strictEqual(csfGet(back, 'ZZZ:MY_NEW_LABEL'), '新增的中文文本');
-  // 原有条目一条不少
-  assert.strictEqual(csfGet(back, 'MSG:PingInfo'), 'Ping = %dms');
+  // 原有条目一条不少（只比数量，不引用任何原有文本）
+  assert.strictEqual(back.entries.filter((e) => e.label !== 'ZZZ:MY_NEW_LABEL').length, before);
 });
 
 test('CSF：损坏文件给出明确报错', () => {

@@ -55,9 +55,9 @@
  * - Thyme 引擎 wiki《Compiled String File Format》：`num_labels` /
  *   `num_strings` / `langid` 语义
  *
- * 实测样本：`ra2md.csf`（274,057B / 4854 条 / 1204 条 STRW）、
- * `stringtable11.csf`（741,974B / 7019 条）、`stringtable00.csf`（24B 空表，
- * 正好等于头部长度）、`TMP_Viewer.csf`（version 写 0 的变体）。
+ * 实测样本：十几份真实的 `.csf`（24 B ~ 742 KB），覆盖了
+ * 普通表、带 STRW 附加串的表、空表（长度正好等于头部，反证头部是 24 字节）、
+ * 以及 version 字段写 0 的变体。**样本本身不随仓库分发**（版权属于游戏 / MOD 作者）。
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
