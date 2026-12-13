@@ -17,6 +17,11 @@ const OUT = path.join(ROOT, 'release', 'RA2-Asset-Studio');
 const ELECTRON_DIST = path.join(ROOT, 'node_modules', 'electron', 'dist');
 const APP_DIR = path.join(OUT, 'resources', 'app');
 
+/** 可选内容（默认不带）：docs 开发文档 / scripts 维护脚本 */
+const ARGS = process.argv.slice(2);
+const WITH_DOCS = ARGS.includes('--with-docs');
+const WITH_SCRIPTS = ARGS.includes('--with-scripts');
+
 function copyDir(src, dst, skip = []) {
   if (!fs.existsSync(src)) return;
   fs.mkdirSync(dst, { recursive: true });
@@ -67,14 +72,24 @@ function main() {
   copyDir(path.join(ROOT, 'dist'), path.join(APP_DIR, 'dist'), ['test']); // 测试产物不打包
   copyDir(path.join(ROOT, 'web'), path.join(APP_DIR, 'web'));
   copyDir(path.join(ROOT, 'electron'), path.join(APP_DIR, 'electron'));
-  copyDir(path.join(ROOT, 'docs'), path.join(APP_DIR, 'docs'));
-// 开发/维护脚本随包（make-fixtures 等需要 Node 运行，供高级用户参考）
-copyDir(path.join(ROOT, 'scripts'), path.join(APP_DIR, 'scripts'));
+  // docs / scripts 默认**不**打包：
+  //   · docs 是开发与逆向文档（含 FORMATS / RENDER-ALGO / MIX-HASH 等逆向报告），
+  //     运行时零引用（web 里唯一提到它的链接也是死链），发给最终用户只是噪音
+  //   · scripts 需要 Node 才能跑，便携版没有 Node 环境
+  // 需要时显式加参数：node scripts/pack-desktop.js --with-docs --with-scripts
+  if (WITH_DOCS) {
+    console.log('  + docs（--with-docs）');
+    copyDir(path.join(ROOT, 'docs'), path.join(APP_DIR, 'docs'));
+  }
+  if (WITH_SCRIPTS) {
+    console.log('  + scripts（--with-scripts）');
+    copyDir(path.join(ROOT, 'scripts'), path.join(APP_DIR, 'scripts'));
+  }
   fs.copyFileSync(path.join(ROOT, 'README.md'), path.join(APP_DIR, 'README.md'));
-// 开源材料随包分发（许可证 + 路线图）
-if (fs.existsSync(path.join(ROOT, 'LICENSE'))) {
-  fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(APP_DIR, 'LICENSE'));
-}
+  // 开源材料随包分发（许可证是必须的，MIT 要求保留版权声明）
+  if (fs.existsSync(path.join(ROOT, 'LICENSE'))) {
+    fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(APP_DIR, 'LICENSE'));
+  }
 
   // 精简运行时 package.json
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -107,9 +122,11 @@ if (fs.existsSync(path.join(ROOT, 'LICENSE'))) {
   4. 如需 MCP 服务（让 AI 创作素材），请使用源码目录：node dist/src/cli.js mcp
 
 目录说明：
-  resources/app/dist    格式引擎与 HTTP/MCP 服务（编译产物）
-  resources/app/web     Web UI 前端
-  resources/app/docs    格式规格与逆向报告
+  resources/app/dist       格式引擎与 HTTP/MCP 服务（编译产物）
+  resources/app/web        Web UI 前端
+  resources/app/README.md  功能说明与常见问题
+
+（格式规格与逆向报告只在源码仓库的 docs/ 里，安装包内不再附带）
 `;
   fs.writeFileSync(path.join(OUT, '启动说明.txt'), readme, 'utf8');
 

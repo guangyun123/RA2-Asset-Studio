@@ -119,9 +119,14 @@ node scripts/pack-desktop.js
 #   启动桌面版.cmd      ← 双击启动（已清除环境变量，推荐）
 #   启动说明.txt        ← 第一次用先看这个
 #   electron.exe        ← 运行时（本机若设了 ELECTRON_RUN_AS_NODE=1 请用上面的 cmd）
+#   resources/app/      ← dist（引擎+服务）/ web（界面）/ README.md / LICENSE
 ```
 
-便携版约 360MB（含 Electron 运行时），内置测试样本，无需安装 Node.js。
+> 便携版**默认不带** `docs/` 与 `scripts/`：前者是开发与逆向文档（运行时零引用），
+> 后者需要 Node 才能跑（便携版没有 Node）。需要时加参数：
+> `node scripts/pack-desktop.js --with-docs --with-scripts`
+
+便携版约 360MB（含 Electron 运行时），无需安装 Node.js。**不自带游戏素材**（版权原因）。
 
 ## MCP 接入（让 AI 帮你创作素材）
 
