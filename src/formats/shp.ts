@@ -48,6 +48,8 @@ export interface ShpFrameHeader {
 }
 
 export interface ShpFrame {
+  /** 空帧（w=0/h=0，常见于文件末尾占位或拼接 SHP 的断点） */
+  empty?: boolean;
   header: ShpFrameHeader;
   /** 调色板索引像素，长度 width*height */
   pixels: Uint8Array;
@@ -70,9 +72,22 @@ function readU16(b: Uint8Array, o: number): number {
   return b[o] | (b[o + 1] << 8);
 }
 
+/** 读有符号 16 位（SHP 帧头的 x/y 是 int16，可以为负） */
+function readI16(b: Uint8Array, o: number): number {
+  const v = b[o] | (b[o + 1] << 8);
+  return v >= 0x8000 ? v - 0x10000 : v;
+}
+
 function writeU16(b: Uint8Array, o: number, v: number): void {
   b[o] = v & 0xff;
   b[o + 1] = (v >> 8) & 0xff;
+}
+
+/** 写有符号 16 位（负数按补码写入） */
+function writeI16(b: Uint8Array, o: number, v: number): void {
+  const u = v & 0xffff;
+  b[o] = u & 0xff;
+  b[o + 1] = (u >> 8) & 0xff;
 }
 
 function readU32(b: Uint8Array, o: number): number {
@@ -161,8 +176,8 @@ export function decodeShp(buf: Uint8Array): Shp {
   for (let i = 0; i < frameCount; i++) {
     const o = SHP_HEADER_SIZE + i * SHP_FRAME_HEADER_SIZE;
     const header: ShpFrameHeader = {
-      x: readU16(buf, o),
-      y: readU16(buf, o + 2),
+      x: readI16(buf, o),
+      y: readI16(buf, o + 2),
       width: readU16(buf, o + 4),
       height: readU16(buf, o + 6),
       compression: buf[o + 8],
@@ -178,8 +193,13 @@ export function decodeShp(buf: Uint8Array): Shp {
         dataOffset = headersEnd;
       }
     }
-    const pixels = decodeFrameData(buf, dataOffset, header.width, header.height, header.compression);
-    frames.push({ header, pixels });
+    // 空帧（w=0 或 h=0）在真实 SHP 里存在：末尾占位、或拼接型 SHP 的分段断点。
+    // 这类帧没有像素数据，解码时跳过 RLE 解析，直接给空数组并打上标记。
+    const isEmpty = header.width <= 0 || header.height <= 0;
+    const pixels = isEmpty
+      ? new Uint8Array(0)
+      : decodeFrameData(buf, dataOffset, header.width, header.height, header.compression);
+    frames.push(isEmpty ? { header, pixels, empty: true } : { header, pixels });
   }
   return { flag, width, height, frames };
 }
@@ -232,8 +252,8 @@ export function encodeShp(shp: Shp, options: ShpEncodeOptions = {}): Uint8Array 
   for (let i = 0; i < frameCount; i++) {
     const o = SHP_HEADER_SIZE + i * SHP_FRAME_HEADER_SIZE;
     const f = shp.frames[i];
-    writeU16(out, o, f.header.x);
-    writeU16(out, o + 2, f.header.y);
+    writeI16(out, o, f.header.x);
+    writeI16(out, o + 2, f.header.y);
     writeU16(out, o + 4, f.header.width);
     writeU16(out, o + 6, f.header.height);
     out[o + 8] = compression;
