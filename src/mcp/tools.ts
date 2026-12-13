@@ -1,4 +1,4 @@
-﻿/**
+/**
  * MCP 工具注册表：工具定义（JSON Schema）与分发。
  */
 import { editHandlers } from './handlers/edit';

@@ -1,4 +1,4 @@
-﻿# 红警2素材工坊 · RA2 Asset Studio
+# 红警2素材工坊 · RA2 Asset Studio
 
 > 一套面向《红色警戒2 / 尤里的复仇》的素材制作平台：**格式引擎 + Web 编辑器 + MCP 服务**。
 > 格式层基于对 SHP Builder、VXLSE III、HVA Builder、VPL Editor、XCC Mixer 等工具的逆向分析（源码 + 真实游戏文件交叉验证）。

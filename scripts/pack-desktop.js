@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 便携版打包脚本（不依赖 electron-builder）
  *
  * 产物：release/RA2-Asset-Studio/
