@@ -4385,7 +4385,7 @@ const api: Record<string, Handler> = {
     });
   },
   'POST /api/scan': (ctx) => {
-    const kinds: Record<string, string[]> = { shp: [], vxl: [], hva: [], pal: [], mix: [], vpl: [] };
+    const kinds: Record<string, string[]> = { shp: [], vxl: [], hva: [], pal: [], mix: [], vpl: [], csf: [] };
     const seen = new Set<string>();
 
     const collect = (dir: string, depth: number) => {

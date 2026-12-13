@@ -962,3 +962,83 @@ h4 { font-size: 12px; margin: 0 0 6px; color: var(--text); font-weight: 600; }
 .pal-refresh-row > .pal-refresh {
   flex: 0 0 auto;
 }
+
+
+/* ---------- CSF 字符串表面板 ---------- */
+.csf-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 1180px) {
+  .csf-layout { grid-template-columns: minmax(0, 1fr); }
+}
+.csf-list {
+  max-height: 46vh;
+  min-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.csf-empty {
+  padding: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+.csf-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 9px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.csf-row:last-child { border-bottom: 0; }
+.csf-row:hover { background: var(--panel2); }
+.csf-row.active {
+  background: var(--panel3);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.csf-row .k {
+  flex: 0 0 190px;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csf-row .v {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csf-row .n {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+.csf-textarea {
+  width: 100%;
+  min-height: 200px;
+  margin: 8px 0;
+  padding: 9px 10px;
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: Consolas, "Cascadia Mono", "Microsoft YaHei", monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.csf-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}

@@ -44,6 +44,7 @@
     <button class="tab" data-view="tmp"><span data-i18n="tab.tmp">TMP 地形</span> <span class="tab-badge" data-i18n="common.experimental">实验性</span></button>
     <button class="tab" data-view="skel"><span data-i18n="tab.skel">骨骼动画</span> <span class="tab-badge" data-i18n="common.experimental">实验性</span></button>
     <button class="tab" data-view="style"><span data-i18n="tab.style">风格取样</span> <span class="tab-badge" data-i18n="common.experimental">实验性</span></button>
+    <button class="tab" data-view="csf" data-i18n="tab.csf">CSF 文本</button>
   </nav>
 
   <main id="main">
@@ -495,6 +496,73 @@
         </div>
       </div>
       <pre class="log mono" id="style-log"></pre>
+    </section>
+    <!-- ==================== CSF 字符串表 ==================== -->
+    <section class="view" id="view-csf">
+      <div class="panel">
+        <h3>CSF 字符串表 <span class="dim">界面文字 / 单位名 / 任务简报</span></h3>
+        <p class="hint">
+          游戏里所有界面文字、单位名、任务简报、EVA 播报都在这张表里（<b>标签 → 文本</b>）。<br />
+          <b>改了立即写盘：</b>默认勾选「保存前备份」，原文件会先复制到 <code>out/csf-backup/</code> 再写。<br />
+          <b>注意事项：</b>标签名只能 ASCII（1~31 字符，如 <code>NAME:MTNK</code>）；文本可含中文与 <code>%d</code> / <code>%s</code> 占位符（占位符数量要和原文一致，否则游戏里显示会错位）；标签不存在时保存会自动<b>追加</b>到表尾。
+        </p>
+        <div class="toolbar">
+          <span class="lbl">文件</span>
+          <input type="text" id="csf-path" class="input grow" placeholder="CSF 文件路径（如 …\ra2md.csf）" />
+          <button class="btn sm" id="csf-browse">浏览…</button>
+          <button class="btn primary" id="csf-open">打开</button>
+          <button class="btn sm" id="csf-export">导出 JSON</button>
+        </div>
+        <div class="toolbar">
+          <span class="lbl">搜索</span>
+          <input type="text" id="csf-keyword" class="input" placeholder="标签名或文本关键词" style="width:240px" />
+          <select class="select" id="csf-in" style="width:130px">
+            <option value="">标签 + 文本</option>
+            <option value="label">只看标签</option>
+            <option value="text">只看文本</option>
+          </select>
+          <button class="btn sm" id="csf-search">搜索</button>
+          <button class="btn sm" id="csf-showall">显示全部</button>
+          <span class="dim" id="csf-info">未打开文件</span>
+        </div>
+        <div class="toolbar">
+          <label class="dim"><input type="checkbox" id="csf-backup" checked /> 就地保存前备份原文件</label>
+          <span class="dim" id="csf-summary"></span>
+        </div>
+      </div>
+
+      <div class="csf-layout">
+        <div class="panel">
+          <h3>条目 <span class="dim" id="csf-range"></span></h3>
+          <div class="csf-list" id="csf-list"></div>
+          <div class="toolbar">
+            <button class="btn sm" id="csf-prev">‹ 上一页</button>
+            <button class="btn sm" id="csf-next">下一页 ›</button>
+            <span class="dim" id="csf-page"></span>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>编辑 <span class="dim" id="csf-edit-mode">未选中</span></h3>
+          <div class="toolbar">
+            <span class="lbl">标签</span>
+            <input type="text" id="csf-edit-label" class="input grow mono" placeholder="点左侧条目选中；也可以直接填一个新标签来新增" />
+          </div>
+          <textarea id="csf-edit-text" class="csf-textarea" placeholder="文本内容（支持中文；换行请直接用回车）" spellcheck="false"></textarea>
+          <div class="toolbar">
+            <button class="btn primary" id="csf-save">保存这条</button>
+            <button class="btn sm" id="csf-add">作为新条目添加</button>
+            <button class="btn sm" id="csf-delete" style="color:var(--red)">删除这条</button>
+            <span class="dim" id="csf-edit-info"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>选择 CSF 文件</h3>
+        <div id="csf-browser" class="fb-host"></div>
+      </div>
+
+      <pre class="log mono" id="csf-log"></pre>
     </section>
     <!-- ==================== 骨骼动画（实验性） ==================== -->
     <section class="view" id="view-skel">
@@ -977,6 +1045,7 @@
   <script src="/js/ai-assistant.js?v=139"></script>
   <script src="/js/style-maker.js?v=139"></script>
   <script src="/js/cameo-maker.js?v=139"></script>
+  <script src="/js/csf-editor.js?v=140"></script>
   <script src="/js/app.js?v=139"></script>
   <!-- 使用前说明（首次启动显示，可勾选不再显示） -->
   <div class="notice-overlay hidden" id="notice-overlay">

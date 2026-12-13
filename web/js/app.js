@@ -7,7 +7,7 @@
   const U = RA2.util;
   const api = RA2.api;
 
-  const VIEWS = ['dashboard', 'shp', 'vxl', 'hva', 'pal', 'mix', 'render', 'tmp', 'skel', 'style'];
+  const VIEWS = ['dashboard', 'shp', 'vxl', 'hva', 'pal', 'mix', 'render', 'tmp', 'skel', 'style', 'csf'];
   const MODULE_OF = {
     dashboard: 'dashboard',
     shp: 'shp',
@@ -19,6 +19,7 @@
     tmp: 'tmp',
     skel: 'skel',
     style: 'style',
+    csf: 'csf',
   };
 
   const initialized = {};

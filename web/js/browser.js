@@ -25,7 +25,7 @@
     return scanPromise;
   };
 
-  const KIND_LABEL = { shp: 'SHP', vxl: 'VXL', hva: 'HVA', pal: 'PAL', mix: 'MIX', vpl: 'VPL' };
+  const KIND_LABEL = { shp: 'SHP', vxl: 'VXL', hva: 'HVA', pal: 'PAL', mix: 'MIX', vpl: 'VPL', csf: 'CSF' };
 
   function samplesOf(kind) {
     const s = RA2.state.scan && RA2.state.scan.samples;

@@ -39,6 +39,7 @@
       'tab.tmp': 'TMP 地形',
       'tab.skel': '骨骼动画',
       'tab.style': '风格取样',
+      'tab.csf': 'CSF 文本',
       'header.settings': '⚙ 设置',
       'header.advanced': '⚙ 高级',
       'common.experimental': '实验性',
