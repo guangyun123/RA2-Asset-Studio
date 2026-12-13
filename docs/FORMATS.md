@@ -241,3 +241,58 @@ body
 ### 待验证
 - `normal → sector` 的映射规则（在 gamemd.exe 内，尚未挖出；目前渲染器按"光照强度决定 sector"近似）。
 
+## 7. CSF 字符串表（已实现：`src/formats/csf.ts`）
+
+游戏里所有界面文字、单位名、任务简报、EVA 播报都在这里。`.csf` = Compiled String File。
+
+### 结构（14 个真实样本全部解析到文件末尾精确吻合）
+
+```
+头部 24 字节:
+  u32 signature    = 0x43534620   ASCII " FSC"（即 "CSF " 的小端读法）
+  u32 version      RA2/YR = 3（工具箱里也有写 0 的变体，按 3 处理）
+  u32 labelCount   label 块数量
+  u32 stringCount  value 块数量（一个 label 可挂多个，游戏实际不用）
+  u32 unused       保留，实测 0
+  u32 language     0=US 1=UK 2=德语 3=法语 4=西语 5=意语 6=日语 7=Jabberwockie 8=韩语 9=中文
+
+label 块 × labelCount:
+  u32 " LBL"       = 0x4c424c20
+  u32 numValues    这个 label 后面挂几个 value 块（实测都是 1）
+  u32 nameLen      名字字节数
+  u8  name[nameLen] ASCII，**不含结尾 null**
+
+value 块 × stringCount:
+  u32 " RTS"       或 "WRTS"（= ASCII "STR " / "STRW" 的小端读法）
+  u32 charCount    字符数（**不是字节数**，长度要 ×2）
+  u16 data[charCount]  UTF-16LE，**每个码元按位取反**（char = ~u16 & 0xFFFF）
+  （仅 WRTS）u32 extraLen + u8 extra[extraLen]   ASCII 附加串，如 `@0=Player`
+```
+
+### 关键坑（都实测踩过）
+
+| 坑 | 说明 |
+|---|---|
+| **值是 `~c` UTF-16LE** | `~0x0041` 写成 `0xFFBE`。`MSG:PingInfo` 的 `0xFFAF 0xFF96 0xFF91 0xFF98` 取反后是 `Ping`，整串是 `Ping = %dms`。不取反会得到一串 U+FFxx 私用区乱码 |
+| **charCount 是字符数** | 按字节读会差一半，后面全部错位。`ra2md.csf` 的 `MSG:PingInfo` charCount=11 → 占 22 字节 |
+| **`WRTS` 块带附加串** | `ra2md.csf` 4854 条里 1204 条是 STRW，用来放 `@0=xxx` 格式化占位符说明。漏了这段会从该条往后全部错位 |
+| **null 结尾不统一** | Westwood 原始工具写带 null 的，RA2/YR 发行版与国内工具（语言编辑器 / XCC）写的不带。本实现两种都吃，写回时沿用读到的风格，**未改动的条目字节级还原** |
+| **label 名不是 null 结尾** | `ra2md.csf` 首个 `MSG:PingInfo` 的 nameLen 正好 12 = 名字字符数，紧跟 `" RTS"` |
+
+### 验证样本
+
+| 文件 | 大小 | 条目 | 备注 |
+|---|---|---|---|
+| `ra2md.csf` | 274,057B | 4854 | 含 1204 条 STRW |
+| `stringtable11.csf` | 741,974B | 7019 | 最大的一张 |
+| `ra2tmp.csf` | 573,137B | 5208 | 地图编辑器用 |
+| `stringtable05.csf` | 1,997B | 20 | 中文样本，「三国杀」 |
+| `stringtable00.csf` | 24B | 0 | 空表 —— 长度正好等于头部，反证头部是 24 字节 |
+| `TMP_Viewer.csf` | 2,336B | 30 | version 写 0 的变体 |
+
+## 逆向来源
+
+- ModEnc《CSF File Format》：头部与 label/value 块布局、语言枚举 —— <https://modenc2.markjfox.net/index.php?title=CSF_File_Format>
+- YRpp `StringTable.h`：`CSF_SIGNATURE` / `CSF_LABEL_SIGNATURE` / `CSF_VALUE_SIGNATURE` / `CSF_EXVALUE_SIGNATURE` 四个常量与语言枚举 —— <https://github.com/Ares-Developers/YRpp/blob/master/StringTable.h>
+- `cnc-formats`（Rust）`csf/mod.rs`：明确写出 "String values are encoded as bitwise-NOT UTF-16LE"，与本项目实测一致 —— <https://docs.rs/cnc-formats/latest/cnc_formats/csf/>
+- Thyme 引擎 wiki《Compiled String File Format》：`num_labels` / `num_strings` / `langid` 语义

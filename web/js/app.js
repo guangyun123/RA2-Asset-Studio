@@ -365,7 +365,7 @@
     body.innerHTML =
       '<div style="margin-bottom:10px">' +
       '  <b style="font-size:15px;color:#fff">RA2 Asset Studio</b>' +
-      '  <span style="color:#8b949e;margin-left:8px" id="about-ver">v' + (RA2.state.version || '0.2.0') + '</span>' +
+      '  <span style="color:#8b949e;margin-left:8px" id="about-ver">v' + (RA2.state.version || '0.3.0') + '</span>' +
       '</div>' +
       '<div style="margin-bottom:10px">' +
       '  制作人：<b>GuangYun</b><br>' +

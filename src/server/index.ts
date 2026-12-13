@@ -182,6 +182,20 @@ import {
   applyVpl,
   Vpl,
 } from '../formats/vpl';
+import {
+  csfApplyBatch,
+  csfDiff,
+  csfFromJson,
+  csfLanguageName,
+  csfMerge,
+  csfSearch,
+  csfSet,
+  csfStats,
+  csfToJson,
+  createEmptyCsf,
+  parseCsfFile,
+  saveCsfFile,
+} from '../formats/csf';
 
 /**
  * 项目根目录。
@@ -927,8 +941,8 @@ const api: Record<string, Handler> = {
     sendJson(ctx.res, 200, {
       ok: true,
       name: 'ra2-asset-studio',
-      version: '0.2.0',
-      formats: ['pal', 'shp', 'vxl', 'hva', 'vpl', 'mix', 'png', 'bmp', 'tga', 'pcx'],
+      version: '0.3.0',
+      formats: ['pal', 'shp', 'vxl', 'hva', 'vpl', 'mix', 'csf', 'tmp', 'png', 'bmp', 'tga', 'pcx'],
     });
   },
   'GET /api/config': (ctx) => {
@@ -3815,6 +3829,249 @@ const api: Record<string, Handler> = {
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, encodeVpl(vpl));
     sendJson(ctx.res, 200, { ok: true, path: p, bytes: 8976 });
+  },
+
+  // ---- CSF 字符串表（界面 / 任务文本） ----
+  /**
+   * 读取 CSF 概要。
+   *
+   * 参数：path（CSF 路径）、sampleSize（返回几条样本，默认 20）
+   * 返回：版本 / 语言 / 条目统计 / 样本条目 + 可用接口提示
+   */
+  'POST /api/csf/info': (ctx) => {
+    const p = mustPath(ctx.json?.path);
+    const csf = parseCsfFile(p);
+    const stats = csfStats(csf);
+    const sampleSize = Math.max(0, Math.min(500, Number(ctx.json?.sampleSize ?? 20)));
+    sendJson(ctx.res, 200, {
+      path: p,
+      size: statSync(p).size,
+      version: csf.version,
+      language: csf.language,
+      languageName: csfLanguageName(csf.language),
+      ...stats,
+      sample: csf.entries.slice(0, sampleSize).map((e) => ({
+        label: e.label,
+        text: e.text.length > 200 ? e.text.slice(0, 200) + '…' : e.text,
+        textLength: e.text.length,
+        hasExtra: e.extra !== null,
+      })),
+      hint: '用 /api/csf/list 分页浏览，/api/csf/apply 覆写或新增，/api/csf/save 整表写回。',
+    });
+  },
+  /** 分页 / 搜索列出条目 */
+  'POST /api/csf/list': (ctx) => {
+    const p = mustPath(ctx.json?.path);
+    const csf = parseCsfFile(p);
+    const keyword = String(ctx.json?.keyword ?? '');
+    const inWhat = String(ctx.json?.in ?? '');
+    const offset = Math.max(0, Number(ctx.json?.offset ?? 0));
+    const limit = Math.max(1, Math.min(5000, Number(ctx.json?.limit ?? 100)));
+    const pool = keyword
+      ? csfSearch(csf, keyword, {
+          inLabel: inWhat !== 'text',
+          inText: inWhat !== 'label',
+          limit: 1000000,
+        })
+      : csf.entries;
+    sendJson(ctx.res, 200, {
+      path: p,
+      total: pool.length,
+      fileEntries: csf.entries.length,
+      offset,
+      limit,
+      entries: pool.slice(offset, offset + limit).map((e, i) => ({
+        index: offset + i,
+        label: e.label,
+        text: e.text,
+        textLength: e.text.length,
+        hasExtra: e.extra !== null,
+      })),
+    });
+  },
+  /** 按标签取文本（单个或批量；`missing` 会列出来） */
+  'POST /api/csf/get': (ctx) => {
+    const p = mustPath(ctx.json?.path);
+    const csf = parseCsfFile(p);
+    const labels: string[] = Array.isArray(ctx.json?.labels)
+      ? (ctx.json!.labels as unknown[]).map((x) => String(x))
+      : ctx.json?.label !== undefined
+        ? [String(ctx.json.label)]
+        : [];
+    if (labels.length === 0) throw new Error('缺少 label 或 labels');
+    const entries = labels.map((label) => {
+      const e = csf.entries.find((x) => x.label === label);
+      return e ? { label, found: true, text: e.text, extra: e.extra ?? undefined } : { label, found: false };
+    });
+    sendJson(ctx.res, 200, {
+      path: p,
+      found: entries.filter((x) => x.found).length,
+      missing: entries.filter((x) => !x.found).map((x) => x.label),
+      entries,
+    });
+  },
+  /**
+   * 批量改写：**有则覆写、无则追加、可删除**，然后落盘。
+   *
+   * 参数：
+   *   path       源 CSF
+   *   changes    [{ label, text }] 或 [{ label, delete: true }]
+   *   outPath    另存路径；省略则就地覆盖
+   *   backup     true = 就地覆盖前把原文件备份到 out/csf-backup/
+   *
+   * 这是「读取并覆写（添加）」的主入口。
+   */
+  'POST /api/csf/apply': (ctx) => {
+    const src = mustPath(ctx.json?.path);
+    const raw = ctx.json?.changes;
+    if (!Array.isArray(raw) || raw.length === 0) {
+      throw new Error('changes 必须是非空数组：[{ label, text }] 或 [{ label, delete: true }]');
+    }
+    const changes = (raw as unknown[]).map((item) => {
+      const o = item as Record<string, unknown>;
+      return {
+        label: String(o.label ?? ''),
+        text: o.text === undefined ? undefined : String(o.text),
+        delete: o.delete === true,
+      };
+    });
+    for (const c of changes) {
+      if (!c.label) throw new Error('changes 里有条目缺少 label');
+      if (!c.delete && c.text === undefined) throw new Error(`标签 ${c.label} 既没 text 也没 delete`);
+    }
+    const csf = parseCsfFile(src);
+    const r = csfApplyBatch(csf, changes);
+    const outPath = ctx.json?.outPath ? normalizeOutputPath(ctx.json.outPath, '.csf') : src;
+    let backupPath: string | undefined;
+    if (outPath === src && ctx.json?.backup === true) {
+      const dir = join(PROJECT_ROOT, 'out', 'csf-backup');
+      mkdirSync(dir, { recursive: true });
+      backupPath = join(dir, basename(src).replace(/\.csf$/i, '') + '.' + Date.now() + '.csf');
+      writeFileSync(backupPath, readFileSync(src));
+    }
+    ensureParentDir(outPath);
+    saveCsfFile(outPath, csf);
+    sendJson(ctx.res, 200, {
+      ok: true,
+      path: outPath,
+      wroteInPlace: outPath === src,
+      backupPath,
+      created: r.created,
+      replaced: r.replaced,
+      deleted: r.deleted,
+      missing: r.missing,
+      entries: csf.entries.length,
+      details: r.details,
+      hint: `新增 ${r.created} / 覆写 ${r.replaced} / 删除 ${r.deleted}${r.missing ? ` / 未找到 ${r.missing}` : ''}`,
+    });
+  },
+  /** 整表覆盖写回（entries 为完整列表，顺序即写入顺序） */
+  'POST /api/csf/save': (ctx) => {
+    const src = String(ctx.json?.path ?? '');
+    if (!src) throw new Error('缺少 path');
+    const raw = ctx.json?.entries;
+    if (!Array.isArray(raw)) throw new Error('entries 必须是数组：[{ label, text, extra? }]');
+    const base = existsSync(src) ? parseCsfFile(mustPath(src)) : createEmptyCsf(Number(ctx.json?.language ?? 0));
+    const next = {
+      ...base,
+      entries: (raw as unknown[]).map((item) => {
+        const o = item as Record<string, unknown>;
+        return {
+          label: String(o.label ?? ''),
+          text: String(o.text ?? ''),
+          extra: o.extra === undefined || o.extra === null ? null : String(o.extra),
+          nullTerminated: o.nullTerminated === true,
+        };
+      }),
+    };
+    const outPath = ctx.json?.outPath ? normalizeOutputPath(ctx.json.outPath, '.csf') : mustPath(src);
+    ensureParentDir(outPath);
+    saveCsfFile(outPath, next);
+    sendJson(ctx.res, 200, { ok: true, path: outPath, entries: next.entries.length, bytes: statSync(outPath).size });
+  },
+  /** 新建空表（或带初始条目） */
+  'POST /api/csf/new': (ctx) => {
+    const outPath = normalizeOutputPath(ctx.json?.outPath, '.csf');
+    const language = Math.max(0, Math.min(9, Number(ctx.json?.language ?? 0)));
+    const csf = createEmptyCsf(language);
+    const raw = ctx.json?.entries;
+    if (Array.isArray(raw)) {
+      for (const item of raw as unknown[]) {
+        const o = item as Record<string, unknown>;
+        csfSet(csf, String(o.label ?? ''), String(o.text ?? ''));
+      }
+    }
+    ensureParentDir(outPath);
+    saveCsfFile(outPath, csf);
+    sendJson(ctx.res, 200, {
+      ok: true,
+      path: outPath,
+      language,
+      languageName: csfLanguageName(language),
+      entries: csf.entries.length,
+    });
+  },
+  /** 导出 JSON（整表翻译用） */
+  'POST /api/csf/export-json': (ctx) => {
+    const p = mustPath(ctx.json?.path);
+    const csf = parseCsfFile(p);
+    const json = csfToJson(csf);
+    const outPath = ctx.json?.outPath
+      ? normalizeOutputPath(ctx.json.outPath, '.json')
+      : join(PROJECT_ROOT, 'out', 'csf-backup', basename(p).replace(/\.csf$/i, '') + '.json');
+    ensureParentDir(outPath);
+    writeFileSync(outPath, JSON.stringify(json, null, 2), 'utf8');
+    sendJson(ctx.res, 200, { ok: true, path: outPath, count: json.count, languageName: json.languageName });
+  },
+  /** 从 JSON 生成 CSF（export-json 的逆操作） */
+  'POST /api/csf/import-json': (ctx) => {
+    const outPath = normalizeOutputPath(ctx.json?.outPath, '.csf');
+    const obj = ctx.json?.json ?? (ctx.json?.jsonPath ? JSON.parse(readFileSync(mustPath(ctx.json.jsonPath), 'utf8')) : null);
+    if (!obj) throw new Error('需要 json（对象）或 jsonPath（文件路径）');
+    const csf = csfFromJson(obj as Parameters<typeof csfFromJson>[0]);
+    ensureParentDir(outPath);
+    saveCsfFile(outPath, csf);
+    sendJson(ctx.res, 200, { ok: true, path: outPath, entries: csf.entries.length, language: csf.language });
+  },
+  /** 对比两张表 */
+  'POST /api/csf/diff': (ctx) => {
+    const a = parseCsfFile(mustPath(ctx.json?.pathA));
+    const b = parseCsfFile(mustPath(ctx.json?.pathB));
+    const d = csfDiff(a, b);
+    const limit = Math.max(1, Math.min(2000, Number(ctx.json?.limit ?? 200)));
+    sendJson(ctx.res, 200, {
+      pathA: mustPath(ctx.json?.pathA),
+      pathB: mustPath(ctx.json?.pathB),
+      onlyInA: d.onlyInA.length,
+      onlyInB: d.onlyInB.length,
+      changed: d.changed.length,
+      same: d.same,
+      onlyInALabels: d.onlyInA.slice(0, limit),
+      onlyInBLabels: d.onlyInB.slice(0, limit),
+      changedSample: d.changed.slice(0, limit),
+    });
+  },
+  /** 用另一张表覆盖（汉化补丁） */
+  'POST /api/csf/merge': (ctx) => {
+    const basePath = mustPath(ctx.json?.basePath);
+    const overlayPath = mustPath(ctx.json?.overlayPath);
+    const base = parseCsfFile(basePath);
+    const overlay = parseCsfFile(overlayPath);
+    const r = csfMerge(base, overlay, { skipIdentical: ctx.json?.keepIdentical !== true });
+    const outPath = ctx.json?.outPath ? normalizeOutputPath(ctx.json.outPath, '.csf') : basePath;
+    ensureParentDir(outPath);
+    saveCsfFile(outPath, base);
+    sendJson(ctx.res, 200, {
+      ok: true,
+      path: outPath,
+      wroteInPlace: outPath === basePath,
+      added: r.added,
+      replaced: r.replaced,
+      unchanged: r.unchanged,
+      entries: base.entries.length,
+      addedLabels: r.addedLabels.slice(0, 200),
+      replacedLabels: r.replacedLabels.slice(0, 200),
+    });
   },
 
   /** 新建空 VXL（默认单 section "Body"） */

@@ -1,6 +1,8 @@
 const fs = require('fs');
-const ROOT = 'D:/lijia/Red Alert 2游戏素材制作工具';
-const scan = JSON.parse(fs.readFileSync(ROOT + '/out/api-scan.json', 'utf8'));
+const path = require('node:path');
+// 用脚本自身位置推导项目根，别写死本机路径（换机器/开源版也能跑）
+const ROOT = path.join(__dirname, '..');
+const scan = JSON.parse(fs.readFileSync(path.join(ROOT, 'out', 'api-scan.json'), 'utf8'));
 
 // 分组
 const groups = {};
@@ -16,6 +18,7 @@ const DESC = {
   'pal': '调色板（PAL）',
   'vpl': 'VPL 光照',
   'mix': 'MIX 归档容器',
+  'csf': 'CSF 字符串表（界面 / 任务文本）',
   'tmp': 'TMP 等距地形',
   'skel': '骨骼动画（实验性）',
   'style': '风格取样器（实验性）',

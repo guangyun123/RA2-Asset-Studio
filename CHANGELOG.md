@@ -1,5 +1,35 @@
 # 更新日志
 
+## v0.3.0（2026-12-13）
+
+### 新增
+
+**CSF 字符串表（界面文字 / 单位名 / 任务文本）**
+- 完整读写 RA2/YR 的 `.csf`：24 字节头部 + label 块 + value 块，文本是**按位取反的 UTF-16LE**（`char = ~u16`）
+- 支持 `WRTS`（STRW）变体：真实 `ra2md.csf` 的 4854 条里有 **1204 条**带 `@0=xxx` 附加串；漏了这段会从该条往后全部错位
+- 兼容两种写法：名字/文本带不带结尾 null 都能读，写回时沿用读到的风格 —— **未改动的条目字节级还原**
+- 实测 **14 个真实样本**（`ra2md.csf` 274KB / `stringtable11.csf` 742KB / `ra2tmp.csf` 573KB / `yrpm.csf` / `TMP_Viewer.csf` / 24B 的空表 `stringtable00.csf` …）全部解析到文件末尾精确吻合
+- 中文文本正确解码为 UTF-16（不是 GBK）：「三国杀」「致命打击」「精英级」
+- **读取并覆写（添加）**一步到位：标签存在则改写、不存在则追加；就地写盘前自动备份到 `out/mcp/backup/`
+- 整表 JSON 导出 / 导入，方便用编辑器批量翻译
+- 表合并（汉化 / MOD 补丁标准做法：overlay 覆盖 base）与两表对比（只在 A / 只在 B / 文本不同）
+
+**REST 接口**（10 个）
+- `POST /api/csf/info` 概要统计 · `list` 分页搜索 · `get` 按标签取
+- `POST /api/csf/apply` 批量覆写/新增/删除（带可选备份） · `save` 整表写回 · `new` 新建
+- `POST /api/csf/export-json` / `import-json` / `diff` / `merge`
+
+**MCP 工具**（9 个，工具总数 47 → 56）
+- `read_csf_info` `csf_list` `csf_get` `csf_set` `csf_apply` `csf_merge` `csf_create` `csf_export_json` `csf_import_json`
+
+### 修复
+- 开源包里的 `src/formats/shp.ts` 是旧版，而 `src/server/index.ts` 已引用 `ShpFrame.empty`，导致开源包 `tsc` 报 **TS2339 / TS2352 编译失败**。现已同步（空帧支持 + 帧头 x/y 按 int16 有符号读写）
+
+### 其他
+- 去掉所有文件的 UTF-8 BOM（15 个文件，消除与开源包之间 3 字节的伪差异）
+- `.gitignore` 补回「AI 配置（含明文 Key）」与「游戏原版资产」排除规则
+- 测试 147 → **168 项**
+
 ## v0.2.0（2026-10-28）
 
 ### 新增

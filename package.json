@@ -1,6 +1,6 @@
 {
   "name": "ra2-asset-studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
   "description": "红警2素材工坊 - RA2/YR 素材制作平台（SHP/VXL/HVA/VPL/PAL/MIX/TMP + Web UI + MCP + 桌面版）",
   "license": "MIT",

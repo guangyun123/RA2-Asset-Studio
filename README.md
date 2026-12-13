@@ -13,14 +13,15 @@
 | HVA 动画（分层体素动画） | 读写、**矩阵逐格编辑**、**曲线拖拽改值**、**帧间补间**、**多段批量锁定/重置/只看**、复制/插入/删除帧、12 分量曲线叠加、保存/另存为；从 VXL 生成配套 HVA | ✅ |
 | 图像 IO | PNG/BMP/TGA/PCX 编解码 | ✅ |
 | MIX 容器 | 解析索引、提取、**打包新 MIX**（含 LMD 名单）；支持嵌套 local.mix 与加密头识别 | ✅ |
+| CSF 字符串表 | 读写、**按标签覆写 / 追加**、批量改与删、**表合并（汉化补丁）**、两表对比、JSON 整表导出导入；值是按位取反的 UTF-16LE，兼容 `STRW` 附加串与有无 null 结尾两种写法 | ✅ |
 | VPL 光照 | 16B头+768B调色板+32×256 重映射表，已完全解出 | ✅ |
 | VXL 渲染 | 8 方向软件光栅化 → SHP 帧、法线光照、VPL 接入 | ✅ |
 | Web UI | 7 个面板：总览/SHP/VXL/HVA/调色板/MIX/渲染出图 | ✅ |
-| MCP | stdio + HTTP，**30 个工具**，AI 创作素材 | ✅ |
+| MCP | stdio + HTTP，**56 个工具**，AI 创作素材 | ✅ |
 | 设置 / i18n | 快捷键自定义（19 项，含冲突检测）+ 中英双语骨架（[docs/I18N.md](docs/I18N.md)） | ✅ |
 | Electron 桌面版 | 独立窗口 + 中文菜单 + 便携打包（含启动器） | ✅ |
 
-**测试**：98 项（`npm test`），覆盖真实游戏样本 ECM.shp / sqdg_w.shp / xv-24.vxl / xv-24.hva / expandmo*.mix / ra2.mix / voxels.vpl。
+**测试**：168 项（`npm test`），覆盖真实游戏样本 ECM.shp / sqdg_w.shp / xv-24.vxl / xv-24.hva / expandmo*.mix / ra2.mix / voxels.vpl / ra2md.csf / stringtable05.csf。
 
 ## 已知限制
 
@@ -138,12 +139,12 @@ node dist/src/cli.js mcp --http --port 7800
 # 端点: http://127.0.0.1:7800/mcp
 ```
 
-MCP 工具覆盖：浏览素材、读取 SHP/VXL/HVA/PAL 信息、渲染预览、SHP 像素编辑、PNG→SHP、VXL→8方向SHP、MIX 解包等。
+MCP 工具覆盖：浏览素材、读取 SHP/VXL/HVA/PAL/CSF 信息、渲染预览、SHP 像素编辑、PNG→SHP、VXL→8方向SHP、MIX 解包、**CSF 字符串表读写与覆写**等。
 
 ## 目录结构
 
 ```
-src/formats/     格式编解码（pal/shp/vxl/hva/image/mix/vpl）
+src/formats/     格式编解码（pal/shp/vxl/hva/image/mix/vpl/tmp/csf）
 src/engine/      渲染与组合（render/sprite/shp-io）
 src/server/      HTTP 服务（REST API）
 src/mcp/         MCP 服务（stdio/HTTP）

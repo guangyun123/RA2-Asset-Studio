@@ -1,7 +1,7 @@
 # API 参考
 
 > **自动生成**：本文件由 `scripts/gen-api-doc.js` 从 `src/server/index.ts` 的路由定义扫描生成。
-> 共 **82** 个路由。修改路由后请重新生成，避免文档与实现脱节。
+> 共 **110** 个路由。修改路由后请重新生成，避免文档与实现脱节。
 
 ## 通用约定
 
@@ -116,6 +116,70 @@
 
 **返回**：JSON
 
+
+## csf — CSF 字符串表（界面 / 任务文本）
+
+> 值是按位取反的 UTF-16LE；`apply` 是「有则覆写、无则追加、可删除」的主入口。
+
+### `POST /api/csf/info`
+
+**参数**：`path`、`sampleSize`
+
+**返回**：JSON（版本 / 语言 / 条目统计 / 样本条目）
+
+### `POST /api/csf/list`
+
+**参数**：`path`、`keyword`、`in`（label|text）、`offset`、`limit`
+
+**返回**：JSON（分页条目）
+
+### `POST /api/csf/get`
+
+**参数**：`path`、`label` 或 `labels[]`
+
+**返回**：JSON（含 `found` / `missing`）
+
+### `POST /api/csf/apply`
+
+**参数**：`path`、`changes`（`[{label,text}]` 或 `[{label,delete:true}]`）、`outPath`、`backup`
+
+**返回**：JSON（created / replaced / deleted / missing）
+
+### `POST /api/csf/save`
+
+**参数**：`path`、`entries`（整表）、`outPath`、`language`
+
+**返回**：JSON
+
+### `POST /api/csf/new`
+
+**参数**：`outPath`、`language`、`entries`
+
+**返回**：JSON
+
+### `POST /api/csf/export-json`
+
+**参数**：`path`、`outPath`
+
+**返回**：JSON
+
+### `POST /api/csf/import-json`
+
+**参数**：`json`（对象）或 `jsonPath`、`outPath`
+
+**返回**：JSON
+
+### `POST /api/csf/diff`
+
+**参数**：`pathA`、`pathB`、`limit`
+
+**返回**：JSON（onlyInA / onlyInB / changed / same）
+
+### `POST /api/csf/merge`
+
+**参数**：`basePath`、`overlayPath`、`outPath`、`keepIdentical`
+
+**返回**：JSON（added / replaced / unchanged）
 
 ## events — 事件流（SSE）
 
@@ -595,7 +659,7 @@
 
 ## 与 MCP 工具的关系
 
-工坊的 **45 个 MCP 工具**（`src/mcp/tools.ts`）和这里 **82 个 HTTP 路由**是**两套独立接口**：
+工坊的 **56 个 MCP 工具**（`src/mcp/tools.ts`）和这里 **110 个 HTTP 路由**是**两套独立接口**：
 
 - **MCP 工具**：给外部 AI（DSH / Claude Desktop / Cursor）调用，参数经过 schema 校验、返回结构化文本
 - **HTTP 路由**：给界面和脚本调用，更贴近实现、参数更自由

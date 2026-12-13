@@ -106,7 +106,7 @@ function buildMenu() {
           label: '关于',
           click: () => {
             // 版本从 package.json 读，避免硬编码过期
-            let ver = '0.2.0';
+            let ver = '0.3.0';
             try {
               ver = JSON.parse(fs.readFileSync(require('node:path').join(__dirname, '..', 'package.json'), 'utf8')).version || ver;
             } catch (_) { /* 忽略 */ }

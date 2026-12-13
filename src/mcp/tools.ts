@@ -5,6 +5,7 @@ import { editHandlers } from './handlers/edit';
 import { inspectHandlers } from './handlers/inspect';
 import { mixHandlers } from './handlers/mix';
 import { extraHandlers } from './handlers/extra';
+import { csfHandlers } from './handlers/csf';
 import { renderHandlers } from './handlers/render';
 import { ToolHandler, ToolResult, errorMessage, fail } from './util';
 
@@ -771,6 +772,163 @@ const defs: Array<Omit<ToolDefinition, 'handler'> & { handler: ToolHandler }> = 
       ['vplPath']
     ),
     handler: extraHandlers.read_vpl_info,
+  },
+
+  // -------------------------------------------------------------------------
+  // CSF 字符串表（界面与任务文本）
+  // -------------------------------------------------------------------------
+  {
+    name: 'read_csf_info',
+    description:
+      '读取 CSF 字符串表概要：版本、语言、标签/条目数、空文本数、最长条目、含中文的条目数，' +
+      '并给出前若干条样本。CSF 是 RA2/YR 的全部界面文字、单位名与任务简报。',
+    inputSchema: obj(
+      {
+        path: { type: 'string', description: 'CSF 文件路径' },
+        sampleSize: { type: 'integer', description: '返回几条样本，默认 10', minimum: 0, maximum: 200 },
+      },
+      ['path']
+    ),
+    handler: csfHandlers.read_csf_info,
+  },
+  {
+    name: 'csf_list',
+    description:
+      '分页列出 CSF 条目，可按关键词搜索（默认同时搜标签名和文本）。' +
+      '用于「这张表里有哪些关于坦克的条目」这类浏览。',
+    inputSchema: obj(
+      {
+        path: { type: 'string', description: 'CSF 文件路径' },
+        keyword: { type: 'string', description: '可选：搜索关键词（大小写不敏感）' },
+        in: { type: 'string', enum: ['label', 'text'], description: '只搜标签或只搜文本；省略=都搜' },
+        offset: { type: 'integer', description: '起始下标，默认 0', minimum: 0 },
+        limit: { type: 'integer', description: '返回条数，默认 50', minimum: 1, maximum: 2000 },
+      },
+      ['path']
+    ),
+    handler: csfHandlers.csf_list,
+  },
+  {
+    name: 'csf_get',
+    description: '按标签取文本（一次可取多条）。标签形如 NAME:MTNK / GUI:OK / MSG:Elite。',
+    inputSchema: obj(
+      {
+        path: { type: 'string', description: 'CSF 文件路径' },
+        label: { type: 'string', description: '单个标签名' },
+        labels: { type: 'array', items: { type: 'string' }, description: '多个标签名' },
+      },
+      ['path']
+    ),
+    handler: csfHandlers.csf_get,
+  },
+  {
+    name: 'csf_set',
+    description:
+      '写入一条文本：**标签已存在则覆写，不存在则追加**。默认就地保存原文件并自动备份到 out/mcp/backup/；' +
+      '传 outPath 可另存为新文件。这就是「读取并覆写（添加）」的单条版本。',
+    inputSchema: obj(
+      {
+        path: { type: 'string', description: '源 CSF 路径' },
+        label: { type: 'string', description: '标签名（ASCII，1~31 字符，如 NAME:MTNK）' },
+        text: { type: 'string', description: '新文本（可含中文与 %d / %s 占位符）' },
+        outPath: { type: 'string', description: '另存路径；省略则覆盖原文件（会先备份）' },
+      },
+      ['path', 'label', 'text']
+    ),
+    handler: csfHandlers.csf_set,
+  },
+  {
+    name: 'csf_apply',
+    description:
+      '批量写入：一次提交多条 [{label, text}] 或 [{label, delete:true}]，返回新增/覆写/删除的数量。' +
+      '适合「把这些单位名一起改成中文」。默认就地保存并备份，传 outPath 可另存。',
+    inputSchema: obj(
+      {
+        path: { type: 'string', description: '源 CSF 路径' },
+        changes: {
+          type: 'array',
+          description: '改动列表：[{ label, text }] 覆写/新增，[{ label, delete: true }] 删除',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string', description: '标签名' },
+              text: { type: 'string', description: '新文本' },
+              delete: { type: 'boolean', description: 'true = 删除这条' },
+            },
+            required: ['label'],
+          },
+        },
+        outPath: { type: 'string', description: '另存路径；省略则覆盖原文件（会先备份）' },
+      },
+      ['path', 'changes']
+    ),
+    handler: csfHandlers.csf_apply,
+  },
+  {
+    name: 'csf_merge',
+    description:
+      '用另一张表覆盖当前表（汉化 / MOD 补丁的标准做法）：overlay 里有的标签覆盖 base，没有的追加。' +
+      '默认就地保存 base 并备份。',
+    inputSchema: obj(
+      {
+        basePath: { type: 'string', description: '被覆盖的表（base）' },
+        overlayPath: { type: 'string', description: '提供新文本的表（overlay）' },
+        outPath: { type: 'string', description: '另存路径；省略则覆盖 basePath（会先备份）' },
+        keepIdentical: { type: 'boolean', description: 'true = 内容相同的条目也计入 replaced（默认跳过大计）' },
+      },
+      ['basePath', 'overlayPath']
+    ),
+    handler: csfHandlers.csf_merge,
+  },
+  {
+    name: 'csf_create',
+    description: '新建 CSF 字符串表（可指定语言号与初始条目）。省略 outPath 时写入 out/mcp/。',
+    inputSchema: obj(
+      {
+        outPath: { type: 'string', description: OUT_DESC },
+        language: {
+          type: 'integer',
+          description: '语言号：0=US 1=UK 2=德语 3=法语 4=西语 5=意语 6=日语 7=Jabberwockie 8=韩语 9=中文（默认 0）',
+          minimum: 0,
+          maximum: 9,
+        },
+        entries: {
+          type: 'array',
+          description: '初始条目 [{ label, text }]',
+          items: {
+            type: 'object',
+            properties: { label: { type: 'string' }, text: { type: 'string' } },
+            required: ['label', 'text'],
+          },
+        },
+      },
+      []
+    ),
+    handler: csfHandlers.csf_create,
+  },
+  {
+    name: 'csf_export_json',
+    description: '把整张 CSF 导出成 JSON（{ language, entries:[{label,text,extra?}] }），便于用编辑器整表翻译。',
+    inputSchema: obj(
+      {
+        path: { type: 'string', description: 'CSF 文件路径' },
+        outPath: { type: 'string', description: '输出 JSON 路径；省略时写入 out/mcp/' },
+      },
+      ['path']
+    ),
+    handler: csfHandlers.csf_export_json,
+  },
+  {
+    name: 'csf_import_json',
+    description: '从 JSON 生成 CSF（csf_export_json 的逆操作）。JSON 需含 entries 数组。',
+    inputSchema: obj(
+      {
+        jsonPath: { type: 'string', description: 'JSON 文件路径' },
+        outPath: { type: 'string', description: '输出 CSF 路径；省略时写入 out/mcp/' },
+      },
+      ['jsonPath']
+    ),
+    handler: csfHandlers.csf_import_json,
   },
 ];
 
