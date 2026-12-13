@@ -30,6 +30,8 @@ import {
   csfDiff,
   csfFromJson,
   csfGet,
+  csfGroupOf,
+  csfGroups,
   csfHas,
   csfIndexOf,
   csfLabels,
@@ -327,6 +329,43 @@ test('CSF：语言表', () => {
   assert.strictEqual(csfLanguageName(0), 'US 英语');
   assert.strictEqual(csfLanguageName(9), '中文');
   assert.match(csfLanguageName(42), /未知/);
+});
+
+test('CSF：标签分类型（冒号优先，其次下划线）', () => {
+  assert.strictEqual(csfGroupOf('NAME:MTNK'), 'NAME');
+  assert.strictEqual(csfGroupOf('MSG:PingInfo'), 'MSG');
+  assert.strictEqual(csfGroupOf('STT:Player'), 'STT');
+  assert.strictEqual(csfGroupOf('TXT_TEST_UINAME'), 'TXT');
+  assert.strictEqual(csfGroupOf('SGS:0'), 'SGS');
+  assert.strictEqual(csfGroupOf('plainlabel'), '其他');
+  assert.strictEqual(csfGroupOf(''), '其他');
+  assert.strictEqual(csfGroupOf(':bad'), '其他');
+
+  const csf = createEmptyCsf();
+  csfSet(csf, 'NAME:A', '1');
+  csfSet(csf, 'NAME:B', '2');
+  csfSet(csf, 'MSG:C', '3');
+  csfSet(csf, 'TXT_D_E', '4');
+  const g = csfGroups(csf);
+  assert.strictEqual(g.length, 3);
+  assert.deepStrictEqual(g[0], { name: 'NAME', count: 2 });
+  assert.deepStrictEqual(g.map((x) => x.name).sort(), ['MSG', 'NAME', 'TXT']);
+  assert.strictEqual(g.reduce((a, b) => a + b.count, 0), csf.entries.length);
+});
+
+test('CSF：真实样本的类型分组数量与合计', { skip: skipNoSample }, () => {
+  const csf = parseCsfFile(SAMPLE_PATH!);
+  const g = csfGroups(csf);
+  assert.ok(g.length > 8, `类型数应多于 8，实际 ${g.length}`);
+  // ra2md.csf 实测分布（4854 条 / 13 类）：NAME 1756 / VOX 1204 / TXT 623 / GUI 614 / STT 427 …
+  const name = g.find((x) => x.name === 'NAME');
+  assert.ok(name && name.count > 1000, `NAME 类型应上千条，实际 ${name ? name.count : 0}`);
+  assert.strictEqual(g[0].name, 'NAME', '最大分组应为 NAME');
+  const msg = g.find((x) => x.name === 'MSG');
+  assert.ok(msg && msg.count >= 50, `MSG 类型应至少 50 条，实际 ${msg ? msg.count : 0}`);
+  assert.strictEqual(g.reduce((a, b) => a + b.count, 0), csf.entries.length, '分组计数合计应等于总条目数');
+  // 数量降序
+  for (let i = 1; i < g.length; i++) assert.ok(g[i - 1].count >= g[i].count, '分组应按数量降序');
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

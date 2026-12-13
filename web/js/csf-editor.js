@@ -2,13 +2,15 @@
    csf-editor.js — CSF 字符串表面板
 
    游戏里所有界面文字、单位名、任务简报、EVA 播报都在这张表里（标签 → 文本）。
-   流程：打开 → 搜索 / 翻页 → 选中 → 改文本 → 立即写盘（可选备份）。
+   三栏布局：类型（按标签前缀分块）→ 条目表格（项目 / 内容）→ 编辑区。
+   流程：浏览/粘路径打开 → 选类型 → 搜/翻页 → 点条目 → 改文本 → 立即写盘（可选备份）。
 
    设计要点：
    · 「保存这条」标签已存在就覆写、不存在就追加 —— 也就是「读取并覆写（添加）」
    · 就地写盘前会把原文件复制到 out/csf-backup/（默认勾选，可关）
    · 一页 100 条，避免上万的条目一次塞进 DOM
-   · 改完立刻重新统计，能马上看到「含中文 N 条」的变化
+   · 类型分组照国内语言编辑器的习惯：NAME: / MSG: / STT: / THEME: / TIP: / TXT:
+   · 「浏览…」弹独立的选择窗口（直接读磁盘目录，不依赖素材扫描开关）
    ========================================================================= */
 (function (RA2) {
   'use strict';
@@ -22,16 +24,18 @@
   const T = {
     inited: false,
     busy: false,
-    browser: null,
     path: '',
     total: 0,
     offset: 0,
     limit: PAGE,
     keyword: '',
     inWhat: '',
+    group: '',
+    groups: [],
     entries: [],
     selected: null,
     info: null,
+    pickerDir: '',
   };
 
   function $(id) { return U.el(id); }
@@ -42,30 +46,8 @@
     if (T.inited) return;
     T.inited = true;
     bind();
-    updateScanHint();
-    log('把 .csf 路径填到上面点「打开」，或者从最下方「选择 CSF 文件」里挑一个。');
-  }
-
-  /**
-   * 底部文件浏览器的说明：CSF 扫描是**可选**的（默认关）。
-   * 关着的时候列表为空，但不影响直接填路径打开。
-   */
-  function updateScanHint() {
-    const hint = $('csf-scan-hint');
-    if (!hint) return;
-    const cfg = (RA2.state && RA2.state.config) || {};
-    hint.innerHTML = cfg.scanCsf === true
-      ? '下方会列出扫描到的 <code>.csf</code>（可在「设置 → 目录 → 扫描 CSF」关掉）。'
-      : 'CSF 扫描默认关闭，所以下方列表是空的。要让它列出游戏目录里的 <code>.csf</code>，' +
-        '请到「设置 → 目录 → 扫描 CSF」打开；也可以直接把完整路径粘到上面的「文件」框里。';
-  }
-
-  /** 面板切到前台时：刷新提示与浏览器（扫描开关可能刚改过） */
-  function onShow() {
-    updateScanHint();
-    if (T.inited && T.browser && typeof T.browser.refreshSamples === 'function') {
-      try { T.browser.refreshSamples(); } catch (_) { /* 忽略 */ }
-    }
+    renderGroups();
+    log('点「浏览…」选一个 .csf，或直接把路径粘到「文件」框里点「打开」。');
   }
 
   function bind() {
@@ -74,6 +56,7 @@
       if (n) n.addEventListener(ev, fn);
     }
     on('csf-open', 'click', function () { doOpen(); });
+    on('csf-browse', 'click', function () { openPicker(); });
     on('csf-search', 'click', function () { doSearch(); });
     on('csf-showall', 'click', function () { doShowAll(); });
     on('csf-prev', 'click', function () { turnPage(-1); });
@@ -86,28 +69,61 @@
     on('csf-keyword', 'keydown', function (e) { if (e.key === 'Enter') doSearch(); });
     on('csf-edit-text', 'input', updateEditInfo);
     on('csf-edit-label', 'input', updateEditInfo);
-    on('csf-browse', 'click', function () {
-      const host = $('csf-browser');
-      if (host && host.scrollIntoView) host.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (T.browser && typeof T.browser.refreshSamples === 'function') T.browser.refreshSamples();
-      const cfg = (RA2.state && RA2.state.config) || {};
-      U.toast(
-        cfg.scanCsf === true ? '在下方列表里点一个 .csf 文件' : 'CSF 扫描没开，列表是空的：可直接粘路径，或去设置里打开扫描',
-        cfg.scanCsf === true ? 'ok' : 'warn'
-      );
-    });
 
-    // 嵌入式文件浏览器（与 SHP / VXL / MIX 面板同一套 RA2.FileBrowser）
-    const host = $('csf-browser');
-    if (host && RA2.FileBrowser) {
-      T.browser = RA2.FileBrowser.create(host, {
-        kinds: ['csf'],
-        onPick: function (p) {
-          if ($('csf-path')) $('csf-path').value = p;
-          log('已选择：' + p, 'ok');
-          doOpen();
-        },
-      });
+    // 文件选择弹窗
+    on('csf-picker-x', 'click', closePicker);
+    on('csf-picker-cancel', 'click', closePicker);
+    on('csf-picker-up', 'click', function () { pickerGo(U.dirname(T.pickerDir)); });
+    on('csf-picker-game', 'click', function () {
+      const cfg = (RA2.state && RA2.state.config) || {};
+      if (!cfg.gameDir) { U.toast('还没设置游戏目录（设置 → 目录）', 'warn'); return; }
+      pickerGo(cfg.gameDir);
+    });
+    on('csf-picker-refresh', 'click', function () { pickerGo(T.pickerDir); });
+    on('csf-picker-path', 'keydown', function (e) {
+      if (e.key === 'Enter') pickerGo(String(e.target.value || '').trim());
+    });
+    const ov = $('csf-picker');
+    if (ov) {
+      ov.addEventListener('click', function (e) { if (e.target === ov) closePicker(); });
+    }
+  }
+
+  // ------------------------------------------------------------------ 类型分组
+  function renderGroups() {
+    const host = $('csf-groups');
+    if (!host) return;
+    U.clear(host);
+    const total = T.info ? T.info.entryCount : 0;
+    host.appendChild(groupRow('', '全部', total));
+    for (const g of T.groups) host.appendChild(groupRow(g.name, g.name, g.count));
+  }
+
+  function groupRow(value, text, count) {
+    const active = (T.group || '') === value;
+    return U.h('div', {
+      class: 'csf-group' + (active ? ' active' : ''),
+      dataset: { group: value },
+      title: value ? ('只看 ' + value + ' 类型') : '显示全部类型',
+      onclick: function () { pickGroup(value); },
+    }, [
+      U.h('span', { class: 'g', text: text }),
+      U.h('span', { class: 'c', text: String(count) }),
+    ]);
+  }
+
+  async function pickGroup(g) {
+    if (!T.path) {
+      U.toast('先打开一个 CSF 文件', 'warn');
+      return;
+    }
+    T.group = g || '';
+    T.offset = 0;
+    renderGroups();
+    try {
+      await refresh();
+    } catch (e) {
+      log('切换类型失败：' + e.message, 'err');
     }
   }
 
@@ -115,7 +131,7 @@
   async function doOpen() {
     const p = $('csf-path') ? String($('csf-path').value || '').trim() : '';
     if (!p) {
-      U.toast('先填 CSF 路径', 'warn');
+      U.toast('先填 CSF 路径，或点「浏览…」选一个', 'warn');
       return;
     }
     if (T.busy) return;
@@ -128,15 +144,18 @@
       if ($('csf-path')) $('csf-path').value = T.path;
       T.keyword = '';
       T.inWhat = '';
+      T.group = '';
       T.offset = 0;
       T.selected = null;
+      T.groups = info.groups || [];
       if ($('csf-keyword')) $('csf-keyword').value = '';
       if ($('csf-in')) $('csf-in').value = '';
       clearEdit();
       renderInfo();
+      renderGroups();
       log('已打开 ' + T.path, 'ok');
       log('版本 ' + info.version + ' · 语言 ' + info.language + '（' + info.languageName + '）· ' +
-        info.entryCount + ' 条 · 含中文 ' + info.cjkEntries + ' 条 · STRW ' + info.wideEntries + ' 条', 'ok');
+        info.entryCount + ' 条 · ' + T.groups.length + ' 个类型 · 含中文 ' + info.cjkEntries + ' 条', 'ok');
       await refresh();
     } catch (e) {
       U.toast('打开失败：' + e.message, 'err');
@@ -152,7 +171,9 @@
     if (!T.path) return;
     const info = await api.postJson('/api/csf/info', { path: T.path, sampleSize: 0 }, { timeoutMs: 60000 });
     T.info = info;
+    T.groups = info.groups || [];
     renderInfo();
+    renderGroups();
     await refresh();
     if (keepLabel) {
       const again = T.entries.filter(function (e) { return e.label === keepLabel; })[0];
@@ -166,6 +187,7 @@
       path: T.path,
       keyword: T.keyword,
       in: T.inWhat,
+      group: T.group,
       offset: T.offset,
       limit: T.limit,
     }, { timeoutMs: 60000 });
@@ -196,8 +218,11 @@
   function renderRange() {
     const r = $('csf-range');
     if (r) {
+      const parts = [];
+      if (T.group) parts.push('类型 ' + T.group);
+      if (T.keyword) parts.push('搜索「' + T.keyword + '」');
       r.textContent = T.total
-        ? ('共 ' + T.total + ' 条' + (T.keyword ? '（搜索：' + T.keyword + '）' : ''))
+        ? ('共 ' + T.total + ' 条' + (parts.length ? '（' + parts.join(' / ') + '）' : ''))
         : '没有条目';
     }
     const pg = $('csf-page');
@@ -213,12 +238,15 @@
     if (!host) return;
     U.clear(host);
     if (!T.entries.length) {
-      host.appendChild(U.h('div', { class: 'csf-empty', text: T.path ? '没有匹配的条目' : '先打开一个 CSF 文件' }));
+      host.appendChild(U.h('div', {
+        class: 'csf-empty',
+        text: T.path ? '没有匹配的条目（换个类型或清空搜索试试）' : '先打开一个 CSF 文件',
+      }));
       return;
     }
     for (const e of T.entries) {
       const oneLine = String(e.text).replace(/\r?\n/g, ' ⏎ ');
-      const row = U.h('div', {
+      host.appendChild(U.h('div', {
         class: 'csf-row' + (T.selected === e.label ? ' active' : ''),
         dataset: { label: e.label },
         title: e.label + '\n' + e.text,
@@ -226,9 +254,7 @@
       }, [
         U.h('span', { class: 'k', text: e.label }),
         U.h('span', { class: 'v', text: oneLine || '（空）' }),
-        U.h('span', { class: 'n', text: String(e.textLength) }),
-      ]);
-      host.appendChild(row);
+      ]));
     }
   }
 
@@ -262,6 +288,94 @@
     el.textContent = '标签 ' + label.length + ' 字 · 文本 ' + text.length + ' 字';
   }
 
+  // ------------------------------------------------------------------ 文件选择弹窗
+  function openPicker() {
+    const ov = $('csf-picker');
+    if (!ov) return;
+    ov.classList.remove('hidden');
+    const cfg = (RA2.state && RA2.state.config) || {};
+    const cur = $('csf-path') ? String($('csf-path').value || '').trim() : '';
+    let start = cur ? U.dirname(cur) : '';
+    if (!start) start = cfg.gameDir || '';
+    if (!start && cfg.sampleDirs && cfg.sampleDirs.length) start = cfg.sampleDirs[0];
+    updatePickerHint();
+    pickerGo(start);
+  }
+
+  function closePicker() {
+    const ov = $('csf-picker');
+    if (ov) ov.classList.add('hidden');
+  }
+
+  function updatePickerHint() {
+    const h = $('csf-picker-hint');
+    if (!h) return;
+    h.innerHTML = '只显示子目录和 <code>.csf</code> 文件；点文件名直接打开。' +
+      '（这里直接读磁盘目录，不受「扫描 CSF」开关影响）';
+  }
+
+  async function pickerGo(dir) {
+    const list = $('csf-picker-list');
+    const status = $('csf-picker-status');
+    if (!dir) {
+      if (status) status.textContent = '没有可用的起始目录，请在上面手动填一个路径';
+      return;
+    }
+    if (status) status.textContent = '读取中…';
+    try {
+      const data = await api.fsList(dir);
+      T.pickerDir = data.path || dir;
+      if ($('csf-picker-path')) $('csf-picker-path').value = T.pickerDir;
+      const all = (data.entries || []).slice().sort(function (a, b) {
+        if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+      const dirs = all.filter(function (e) { return e.isDir; });
+      const files = all.filter(function (e) { return !e.isDir && /\.csf$/i.test(e.name); });
+      U.clear(list);
+      if (!dirs.length && !files.length) {
+        list.appendChild(U.h('div', { class: 'csf-empty', text: '这个目录里没有子目录，也没有 .csf 文件' }));
+      }
+      for (let i = 0; i < dirs.length; i++) {
+        const d = dirs[i];
+        list.appendChild(U.h('div', {
+          class: 'csf-pick-row dir',
+          title: d.path,
+          onclick: (function (p) { return function () { pickerGo(p); }; })(d.path),
+        }, [
+          U.h('span', { class: 'ic', text: '📁' }),
+          U.h('span', { class: 'nm', text: d.name }),
+        ]));
+      }
+      for (let j = 0; j < files.length; j++) {
+        const f = files[j];
+        list.appendChild(U.h('div', {
+          class: 'csf-pick-row file',
+          title: f.path,
+          onclick: (function (p) { return function () { chooseFile(p); }; })(f.path),
+        }, [
+          U.h('span', { class: 'ic', text: '📄' }),
+          U.h('span', { class: 'nm', text: f.name }),
+          U.h('span', { class: 'sz', text: U.fmtBytes(f.size) }),
+        ]));
+      }
+      if (status) {
+        status.textContent = '目录：' + T.pickerDir + '（' + files.length + ' 个 .csf / ' + dirs.length + ' 个子目录）';
+      }
+    } catch (e) {
+      if (status) status.textContent = '读取失败：' + e.message;
+      U.clear(list);
+      list.appendChild(U.h('div', { class: 'csf-empty', text: '读取失败：' + e.message }));
+    }
+  }
+
+  function chooseFile(p) {
+    if ($('csf-path')) $('csf-path').value = p;
+    closePicker();
+    log('已选择：' + p, 'ok');
+    doOpen();
+  }
+
   // ------------------------------------------------------------------ 写入
   async function apply(changes, actionName, keepLabel) {
     if (!T.path) {
@@ -285,13 +399,6 @@
         (res.backupPath ? '；原文件备份 → ' + res.backupPath : ''), 'ok');
       U.toast(actionName + '成功', 'ok');
       await refreshAll(keepLabel !== undefined ? keepLabel : T.selected);
-      // 保存后刷新一次素材扫描（文件可能变了），并重绘浏览器列表
-      if (RA2.ensureScan) {
-        try {
-          await RA2.ensureScan(true);
-          if (T.browser && typeof T.browser.refreshSamples === 'function') T.browser.refreshSamples();
-        } catch (_) { /* 忽略 */ }
-      }
     } catch (e) {
       U.toast(actionName + '失败：' + e.message, 'err');
       log(actionName + '失败：' + e.message, 'err');
@@ -375,7 +482,8 @@
     T.offset = 0;
     try {
       await refresh();
-      log('搜索「' + T.keyword + '」：命中 ' + T.total + ' 条', T.total ? 'ok' : 'warn');
+      log('搜索「' + T.keyword + '」' + (T.group ? '（类型 ' + T.group + '）' : '') +
+        '：命中 ' + T.total + ' 条', T.total ? 'ok' : 'warn');
     } catch (e) {
       log('搜索失败：' + e.message, 'err');
     }
@@ -385,14 +493,21 @@
     if (!T.path) return;
     T.keyword = '';
     T.inWhat = '';
+    T.group = '';
     T.offset = 0;
     if ($('csf-keyword')) $('csf-keyword').value = '';
     if ($('csf-in')) $('csf-in').value = '';
+    renderGroups();
     try {
       await refresh();
     } catch (e) {
       log('刷新失败：' + e.message, 'err');
     }
+  }
+
+  /** 面板切到前台时刷新一次（扫描开关、文件可能都变过） */
+  function onShow() {
+    renderGroups();
   }
 
   RA2.modules = RA2.modules || {};

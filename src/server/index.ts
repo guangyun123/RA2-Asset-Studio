@@ -186,9 +186,10 @@ import {
   csfApplyBatch,
   csfDiff,
   csfFromJson,
+  csfGroupOf,
+  csfGroups,
   csfLanguageName,
   csfMerge,
-  csfSearch,
   csfSet,
   csfStats,
   csfToJson,
@@ -3867,41 +3868,47 @@ const api: Record<string, Handler> = {
       language: csf.language,
       languageName: csfLanguageName(csf.language),
       ...stats,
+      // 按标签前缀分的「类型」（MSG / NAME / STT …），供界面左侧分类列使用
+      groups: csfGroups(csf),
       sample: csf.entries.slice(0, sampleSize).map((e) => ({
         label: e.label,
         text: e.text.length > 200 ? e.text.slice(0, 200) + '…' : e.text,
         textLength: e.text.length,
         hasExtra: e.extra !== null,
       })),
-      hint: '用 /api/csf/list 分页浏览，/api/csf/apply 覆写或新增，/api/csf/save 整表写回。',
+      hint: '用 /api/csf/list 分页浏览（可带 group 只看某一类），/api/csf/apply 覆写或新增，/api/csf/save 整表写回。',
     });
   },
-  /** 分页 / 搜索列出条目 */
+  /** 分页 / 搜索列出条目（可按「类型」过滤） */
   'POST /api/csf/list': (ctx) => {
     const p = mustPath(ctx.json?.path);
     const csf = parseCsfFile(p);
     const keyword = String(ctx.json?.keyword ?? '');
     const inWhat = String(ctx.json?.in ?? '');
+    const group = String(ctx.json?.group ?? '').trim().toUpperCase();
     const offset = Math.max(0, Number(ctx.json?.offset ?? 0));
     const limit = Math.max(1, Math.min(5000, Number(ctx.json?.limit ?? 100)));
-    const pool = keyword
-      ? csfSearch(csf, keyword, {
-          inLabel: inWhat !== 'text',
-          inText: inWhat !== 'label',
-          limit: 1000000,
-        })
-      : csf.entries;
+    const kw = keyword.toLowerCase();
+    const pool = csf.entries.filter((e) => {
+      if (group && csfGroupOf(e.label) !== group) return false;
+      if (!kw) return true;
+      const inLabel = inWhat !== 'text' && e.label.toLowerCase().includes(kw);
+      const inText = inWhat !== 'label' && e.text.toLowerCase().includes(kw);
+      return inLabel || inText;
+    });
     sendJson(ctx.res, 200, {
       path: p,
       total: pool.length,
       fileEntries: csf.entries.length,
       offset,
       limit,
+      group: group || null,
       entries: pool.slice(offset, offset + limit).map((e, i) => ({
         index: offset + i,
         label: e.label,
         text: e.text,
         textLength: e.text.length,
+        group: csfGroupOf(e.label),
         hasExtra: e.extra !== null,
       })),
     });

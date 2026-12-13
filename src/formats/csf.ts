@@ -424,6 +424,37 @@ export function csfLanguageName(language: number): string {
   return CSF_LANGUAGES[language] ?? `未知(${language})`;
 }
 
+/**
+ * 标签所属的「类型」。
+ *
+ * 工具里（如国内的红警2语言编辑器）习惯按标签前缀分类：`MSG:` / `NAME:` /
+ * `STT:` / `THEME:` / `TIP:` / `TXT:` …… 这样上万的条目能分块浏览。
+ *
+ * 规则：取第一个 `:` 前的部分；没有冒号就取第一个 `_` 前的部分；都没有算「其他」。
+ * 例：`NAME:MTNK` → `NAME`、`TXT_TEST_UINAME` → `TXT`、`SGS:0` → `SGS`。
+ */
+export function csfGroupOf(label: string): string {
+  const s = String(label || '');
+  if (!s) return '其他';
+  const colon = s.indexOf(':');
+  if (colon > 0) return s.slice(0, colon).toUpperCase();
+  const under = s.indexOf('_');
+  if (under > 0) return s.slice(0, under).toUpperCase();
+  return '其他';
+}
+
+/** 按「类型」统计条目数（按数量降序，同数量按名字升序） */
+export function csfGroups(csf: Csf): Array<{ name: string; count: number }> {
+  const map = new Map<string, number>();
+  for (const e of csf.entries) {
+    const g = csfGroupOf(e.label);
+    map.set(g, (map.get(g) ?? 0) + 1);
+  }
+  return Array.from(map.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name));
+}
+
 /** 全部标签名（按文件顺序，含重复） */
 export function csfLabels(csf: Csf): string[] {
   return csf.entries.map((e) => e.label);
