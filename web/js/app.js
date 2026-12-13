@@ -131,8 +131,24 @@
   };
 
   // ======================= 全局错误兜底 =======================
+  /**
+   * 从错误对象里抠出「文件:行号」，附在提示后面。
+   * 只靠一句 "Cannot read properties of undefined" 根本定位不到，带位置才查得动。
+   */
+  function errorSite(e) {
+    const st = e && e.stack;
+    if (typeof st !== 'string') return '';
+    const line = st
+      .split('\n')
+      .map((s) => s.trim())
+      .find((s) => /\/js\/[\w.-]+\.js|index\.html/.test(s));
+    if (!line) return '';
+    const m = line.match(/([\w.-]+\.js):(\d+):(\d+)/) || line.match(/(index\.html):(\d+):(\d+)/);
+    return m ? '（' + m[1] + ':' + m[2] + '）' : '';
+  }
+
   function reportError(prefix, e) {
-    const msg = prefix + '：' + ((e && e.message) || String(e));
+    const msg = prefix + '：' + ((e && e.message) || String(e)) + errorSite(e);
     console.error('[RA2]', msg, e);
     const now = Date.now();
     if (errorRate[msg] && now - errorRate[msg] < 5000) return;

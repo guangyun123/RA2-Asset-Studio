@@ -596,6 +596,33 @@
         </div>
       </div>
     </div>
+
+    <!-- CSF 新建条目：先选类型 -->
+    <div class="modal-overlay hidden" id="csf-newpick">
+      <div class="modal-box" style="max-width:560px;width:560px;max-height:78vh;display:flex;flex-direction:column">
+        <div class="modal-title" style="display:flex;justify-content:space-between;align-items:center">
+          <span>新建条目 —— 先选类型</span>
+          <button class="mini" id="csf-newpick-x">×</button>
+        </div>
+        <div class="modal-body" style="flex:1;overflow:auto;padding:6px 0">
+          <p class="hint" style="margin:2px 2px 8px">
+            选一个已有类型（右边是条目数），或者自己输一个新类型。选好后回到编辑区填「名称」与「文本」，再点「保存这条」写入。
+          </p>
+          <div class="csf-groups" id="csf-newpick-groups" style="max-height:34vh"></div>
+          <div class="toolbar" style="margin-top:10px">
+            <span class="lbl">新类型</span>
+            <input type="text" id="csf-newpick-custom" class="input mono" placeholder="如 MYMOD"
+                   style="width:150px;text-transform:uppercase" />
+            <span class="dim">字母 / 数字 / 下划线，最长 15 字符；留空则不使用类型</span>
+          </div>
+        </div>
+        <div class="modal-btns">
+          <span class="dim" id="csf-newpick-status" style="margin-right:auto"></span>
+          <button class="btn" id="csf-newpick-cancel">取消</button>
+          <button class="btn primary" id="csf-newpick-ok">用这个类型新建</button>
+        </div>
+      </div>
+    </div>
     <!-- ==================== 骨骼动画（实验性） ==================== -->
     <section class="view" id="view-skel">
       <div class="panel panel-warn">

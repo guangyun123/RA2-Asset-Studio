@@ -114,6 +114,16 @@
     if (ov) {
       ov.addEventListener('click', function (e) { if (e.target === ov) closePicker(); });
     }
+
+    // 新建条目：选类型弹窗
+    on('csf-newpick-x', 'click', closeNewPicker);
+    on('csf-newpick-cancel', 'click', closeNewPicker);
+    on('csf-newpick-ok', 'click', confirmNewPicker);
+    on('csf-newpick-custom', 'input', updateNewPickerStatus);
+    const ovNew = $('csf-newpick');
+    if (ovNew) {
+      ovNew.addEventListener('click', function (e) { if (e.target === ovNew) closeNewPicker(); });
+    }
   }
 
   // ------------------------------------------------------------------ 类型分组
@@ -324,24 +334,95 @@
   }
 
   /**
-   * 「新建」= 进入新建态：清空名称与文本、解锁类型框、聚焦名称。
-   * 填完点「保存这条」才真正写入（这样不会拿已选中条目的内容去误提交）。
+   * 「新建」= 先弹窗选类型，再进编辑区填写。
+   * 上一版直接进入编辑态、类型框带出当前分组，用户不知道该填什么类型；
+   * 现在先让用户明确选一个已有类型或输入新类型。
    */
-  function startNew() {
+  function addEntry() {
+    openNewPicker();
+  }
+
+  // ------------------------------------------------------------------ 新建：选类型弹窗
+  let newGroupPick = '';
+
+  function openNewPicker() {
+    const ov = $('csf-newpick');
+    if (!ov) return;
     if (!T.path) {
       U.toast('先打开一个 CSF 文件', 'warn');
       return;
     }
+    newGroupPick = T.group || '';
+    renderNewPickerGroups();
+    if ($('csf-newpick-custom')) $('csf-newpick-custom').value = '';
+    updateNewPickerStatus();
+    ov.classList.remove('hidden');
+  }
+
+  function closeNewPicker() {
+    const ov = $('csf-newpick');
+    if (ov) ov.classList.add('hidden');
+  }
+
+  function renderNewPickerGroups() {
+    const host = $('csf-newpick-groups');
+    if (!host) return;
+    U.clear(host);
+    if (!T.groups.length) {
+      host.appendChild(U.h('div', { class: 'csf-empty', text: '这张表还没有任何类型，直接在下面输入一个新类型' }));
+      return;
+    }
+    for (const g of T.groups) {
+      host.appendChild(U.h('div', {
+        class: 'csf-group' + (g.name === newGroupPick ? ' active' : ''),
+        title: '用 ' + g.name + ' 类型新建',
+        onclick: (function (name) {
+          return function () {
+            newGroupPick = name;
+            if ($('csf-newpick-custom')) $('csf-newpick-custom').value = '';
+            renderNewPickerGroups();
+            updateNewPickerStatus();
+          };
+        })(g.name),
+      }, [
+        U.h('span', { class: 'g', text: g.name }),
+        U.h('span', { class: 'c', text: String(g.count) }),
+      ]));
+    }
+  }
+
+  function updateNewPickerStatus() {
+    const st = $('csf-newpick-status');
+    if (!st) return;
+    const custom = $('csf-newpick-custom') ? String($('csf-newpick-custom').value || '').trim() : '';
+    const g = custom || newGroupPick;
+    st.textContent = g ? ('将使用类型：' + g.toUpperCase()) : '不使用类型（标签就只有名称）';
+  }
+
+  function confirmNewPicker() {
+    const custom = $('csf-newpick-custom') ? String($('csf-newpick-custom').value || '').trim() : '';
+    if (custom && !/^[A-Za-z0-9_]{1,15}$/.test(custom)) {
+      U.toast('新类型只能是字母 / 数字 / 下划线，最长 15 字符', 'warn');
+      return;
+    }
+    const g = (custom || newGroupPick || '').replace(/:+$/, '').trim();
+    closeNewPicker();
+    startNewWith(g);
+  }
+
+  /** 进入新建态：类型已定，清空名称与文本，聚焦名称框 */
+  function startNewWith(group) {
     T.selected = null;
     if ($('csf-edit-group')) {
+      $('csf-edit-group').value = group;
       $('csf-edit-group').readOnly = false;
-      if (!$('csf-edit-group').value) $('csf-edit-group').value = T.group || '';
     }
     if ($('csf-edit-name')) $('csf-edit-name').value = '';
     if ($('csf-edit-text')) $('csf-edit-text').value = '';
     U.qsa('#csf-list .csf-row').forEach(function (r) { r.classList.remove('active'); });
     updateEditInfo();
     if ($('csf-edit-name')) $('csf-edit-name').focus();
+    log('新建条目：类型 ' + (group || '（无）') + '，填名称与文本后点「保存这条」', 'ok');
   }
 
   function updateEditInfo() {
@@ -349,15 +430,22 @@
     const label = currentLabel();
     const text = $('csf-edit-text') ? String($('csf-edit-text').value || '') : '';
     const ok = label.length >= 1 && label.length <= 31 && /^[\x20-\x7e]+$/.test(label);
+    const hasInput = label.length > 0 || text.length > 0;
     if (el) {
-      el.textContent = '完整标签 ' + (label || '（空）') + ' · 文本 ' + text.length + ' 字' +
-        (ok ? '' : ' · ⚠ 需 1~31 个 ASCII 字符，且名称不能为空');
-      el.style.color = ok ? '' : 'var(--red)';
+      if (!hasInput) {
+        // 空白状态不顶红字，避免一进来就一片警告
+        el.textContent = '（还没填：类型 + 名称，或点「新建」选类型）';
+        el.style.color = '';
+      } else {
+        el.textContent = '完整标签 ' + (label || '（空）') + ' · 文本 ' + text.length + ' 字' +
+          (ok ? '' : ' · ⚠ 需 1~31 个 ASCII 字符，且名称不能为空');
+        el.style.color = ok ? '' : 'var(--red)';
+      }
     }
     const mode = $('csf-edit-mode');
     if (mode) {
       if (T.selected) mode.textContent = '已选中 ' + T.selected;
-      else mode.textContent = label ? '新条目（点「保存这条」写入）' : '未选中（点「新建」开始）';
+      else mode.textContent = hasInput ? '新条目（点「保存这条」写入）' : '未选中（点「新建」开始）';
     }
   }
 
@@ -500,11 +588,6 @@
       action = existed ? '覆写' : '新增';
     }
     await apply([change], action, label);
-  }
-
-  /** 「新建」按钮：进入新建态（不直接提交） */
-  function addEntry() {
-    startNew();
   }
 
   async function deleteSelected() {

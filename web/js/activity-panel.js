@@ -126,7 +126,8 @@
 
   /** 文件变化：自动刷新与当前面板相关的数据 */
   function onFileChange(files) {
-    if (!files.length) return;
+    // 防御：SSE 里的 files 缺失/不是数组时不要直接读 .length（曾导致「Cannot read properties of undefined」）
+    if (!Array.isArray(files) || files.length === 0) return;
     // 收集受影响的模块
     const panels = new Set(files.map(function (f) { return f.panel; }));
     const current = (document.querySelector('.view.active') || {}).id || '';
