@@ -85,8 +85,6 @@
     on('csf-browse', 'click', function () { openPicker(); });
     on('csf-search', 'click', function () { doSearch(); });
     on('csf-showall', 'click', function () { doShowAll(); });
-    on('csf-prev', 'click', function () { turnPage(-1); });
-    on('csf-next', 'click', function () { turnPage(1); });
     on('csf-save', 'click', function () { saveSelected(); });
     on('csf-add', 'click', function () { addEntry(); });
     on('csf-delete', 'click', function () { deleteSelected(); });
@@ -218,14 +216,14 @@
     T.groups = info.groups || [];
     renderInfo();
     renderGroups();
-    await refresh();
+    await refresh(false); // 保存后保持当前滚动位置，别把视线拽回顶部
     if (keepLabel) {
       const again = T.entries.filter(function (e) { return e.label === keepLabel; })[0];
       if (again) select(again);
     }
   }
 
-  async function refresh() {
+  async function refresh(resetScroll) {
     if (!T.path) return;
     const res = await api.postJson('/api/csf/list', {
       path: T.path,
@@ -239,6 +237,86 @@
     T.entries = res.entries || [];
     renderList();
     renderRange();
+    renderPagers();
+    // 翻页/搜索后回到列表顶部（否则滚到底部再翻页，新一页仍然停在底部，看不见第一行）
+    if (resetScroll !== false) {
+      const host = $('csf-list');
+      if (host) host.scrollTop = 0;
+    }
+  }
+
+  /** 总页数（至少 1） */
+  function totalPages() {
+    return Math.max(1, Math.ceil((T.total || 0) / T.limit));
+  }
+
+  /** 当前页码（1 起） */
+  function currentPage() {
+    return Math.min(totalPages(), Math.floor(T.offset / T.limit) + 1);
+  }
+
+  /** 跳到指定页（越界会夹到范围内） */
+  async function jumpToPage(n) {
+    if (!T.path) {
+      U.toast('先打开一个 CSF 文件', 'warn');
+      return;
+    }
+    const pages = totalPages();
+    const p = Math.min(pages, Math.max(1, Math.round(Number(n) || 1)));
+    T.offset = (p - 1) * T.limit;
+    try {
+      await refresh(true);
+    } catch (e) {
+      log('跳页失败：' + e.message, 'err');
+    }
+  }
+
+  /**
+   * 渲染翻页控件：顶部标题栏右侧 + 列表底部，两组完全一样。
+   * 首页 / 上一页 / 下一页 / 尾页 + 页码输入（回车或点「跳转」）。
+   */
+  function renderPagers() {
+    const pages = totalPages();
+    const page = currentPage();
+    const from = T.total ? T.offset + 1 : 0;
+    const to = Math.min(T.offset + T.limit, T.total);
+    for (const id of ['csf-pager-top', 'csf-pager-bottom']) {
+      const host = $(id);
+      if (!host) continue;
+      U.clear(host);
+      const mk = function (text, title, disabled, fn) {
+        return U.h('button', {
+          class: 'btn mini',
+          text: text,
+          title: title,
+          disabled: disabled ? true : null,
+          onclick: fn,
+        });
+      };
+      host.appendChild(mk('⇤', '首页', page <= 1, function () { jumpToPage(1); }));
+      host.appendChild(mk('‹ 上一页', '上一页', page <= 1, function () { turnPage(-1); }));
+      host.appendChild(mk('下一页 ›', '下一页', page >= pages, function () { turnPage(1); }));
+      host.appendChild(mk('⇥', '尾页', page >= pages, function () { jumpToPage(pages); }));
+
+      const inp = U.h('input', {
+        type: 'number',
+        class: 'input csf-jump',
+        min: '1',
+        max: String(pages),
+        value: String(page),
+        title: '输入页码后回车跳转',
+      });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          jumpToPage(Number(inp.value));
+        }
+      });
+      host.appendChild(inp);
+      host.appendChild(U.h('span', { class: 'dim', text: '/ ' + pages + ' 页' }));
+      host.appendChild(mk('跳转', '跳到输入的页码', false, function () { jumpToPage(Number(inp.value)); }));
+      host.appendChild(U.h('span', { class: 'dim csf-pager-range', text: from + '–' + to + ' / ' + (T.total || 0) }));
+    }
   }
 
   // ------------------------------------------------------------------ 渲染
@@ -261,20 +339,13 @@
 
   function renderRange() {
     const r = $('csf-range');
-    if (r) {
-      const parts = [];
-      if (T.group) parts.push('类型 ' + T.group);
-      if (T.keyword) parts.push('搜索「' + T.keyword + '」');
-      r.textContent = T.total
-        ? ('共 ' + T.total + ' 条' + (parts.length ? '（' + parts.join(' / ') + '）' : ''))
-        : '没有条目';
-    }
-    const pg = $('csf-page');
-    if (pg) {
-      const from = T.total ? T.offset + 1 : 0;
-      const to = Math.min(T.offset + T.limit, T.total);
-      pg.textContent = from + '–' + to + ' / ' + T.total;
-    }
+    if (!r) return;
+    const parts = [];
+    if (T.group) parts.push('类型 ' + T.group);
+    if (T.keyword) parts.push('搜索「' + T.keyword + '」');
+    r.textContent = T.total
+      ? ('共 ' + T.total + ' 条' + (parts.length ? '（' + parts.join(' / ') + '）' : ''))
+      : '没有条目';
   }
 
   function renderList() {
@@ -623,12 +694,12 @@
   // ------------------------------------------------------------------ 分页 / 搜索
   async function turnPage(delta) {
     if (!T.path) return;
-    const next = T.offset + delta * T.limit;
-    if (next < 0) return;
-    if (T.total && next >= T.total) return;
-    T.offset = next;
+    const pages = totalPages();
+    const target = currentPage() + delta;
+    if (target < 1 || target > pages) return;
+    T.offset = (target - 1) * T.limit;
     try {
-      await refresh();
+      await refresh(true);
     } catch (e) {
       log('翻页失败：' + e.message, 'err');
     }
