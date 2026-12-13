@@ -1,7 +1,7 @@
 /**
  * MIX 容器测试
  *
- * 真实样本默认取自 `D:\xlzj\Mental Omega   3\`（可用环境变量 RA2_GAME_DIR 覆盖）；
+ * 真实样本默认取自你的游戏目录（可用环境变量 RA2_GAME_DIR 指定）；
  * 找不到样本时相关用例自动跳过，纯内存用例（createMix / Blowfish / 哈希）始终运行。
  *
  * 覆盖：

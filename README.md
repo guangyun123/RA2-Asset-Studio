@@ -139,7 +139,8 @@ node scripts/pack-desktop.js
   "mcpServers": {
     "ra2-asset-studio": {
       "command": "node",
-      "args": ["D:/lijia/Red Alert 2游戏素材制作工具/dist/src/cli.js", "mcp"]
+      // 下面这行换成你自己 clone 下来的仓库路径
+      "args": ["<你的项目目录>/dist/src/cli.js", "mcp"]
     }
   }
 }

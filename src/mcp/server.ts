@@ -54,7 +54,7 @@ const INSTRUCTIONS = `红警2素材工坊 MCP 服务：读写 / 渲染 / 编辑�
 5. 批量整理：shp_export_frames 导出 PNG 序列，sprite_sheet 拼雪碧图。
 6. 调色板：read_pal_info 查看，pal_set_color 修改；MIX：mix_list / mix_extract。
 
-路径规则：绝对路径，或相对项目根目录（D:\\lijia\\Red Alert 2游戏素材制作工具）。
+路径规则：绝对路径，或相对项目根目录（即本仓库根目录）。
 输出默认写到 out/mcp/。所有工具错误会带 isError:true 与中文说明。`;
 
 /** 判断一条消息是否带 id（通知不应回复） */
