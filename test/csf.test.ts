@@ -32,6 +32,8 @@ import {
   csfGet,
   csfGroupOf,
   csfGroups,
+  csfJoinLabel,
+  csfSplitLabel,
   csfHas,
   csfIndexOf,
   csfLabels,
@@ -351,6 +353,25 @@ test('CSF：标签分类型（冒号优先，其次下划线）', () => {
   assert.deepStrictEqual(g[0], { name: 'NAME', count: 2 });
   assert.deepStrictEqual(g.map((x) => x.name).sort(), ['MSG', 'NAME', 'TXT']);
   assert.strictEqual(g.reduce((a, b) => a + b.count, 0), csf.entries.length);
+});
+
+test('CSF：标签拆成「类型 + 名称」（界面保护前缀用）', () => {
+  assert.deepStrictEqual(csfSplitLabel('VOX:ceva047'), { group: 'VOX', name: 'ceva047' });
+  assert.deepStrictEqual(csfSplitLabel('NAME:MTNK'), { group: 'NAME', name: 'MTNK' });
+  assert.deepStrictEqual(csfSplitLabel('MYLABEL'), { group: '', name: 'MYLABEL' });
+  assert.deepStrictEqual(csfSplitLabel(':bad'), { group: '', name: ':bad' });
+  assert.deepStrictEqual(csfSplitLabel(''), { group: '', name: '' });
+
+  // 拆了再拼必须还原
+  for (const l of ['VOX:ceva047', 'NAME:MTNK', 'MYLABEL', 'TXT_A_B', 'a:b:c']) {
+    const s = csfSplitLabel(l);
+    assert.strictEqual(csfJoinLabel(s.group, s.name), l, `往返失败: ${l}`);
+  }
+  // 拼接的容错
+  assert.strictEqual(csfJoinLabel('VOX:', 'ceva047'), 'VOX:ceva047');
+  assert.strictEqual(csfJoinLabel(' VOX ', ' ceva047 '), 'VOX:ceva047');
+  assert.strictEqual(csfJoinLabel('', 'plain'), 'plain');
+  assert.strictEqual(csfJoinLabel('', ''), '');
 });
 
 test('CSF：真实样本的类型分组数量与合计', { skip: skipNoSample }, () => {

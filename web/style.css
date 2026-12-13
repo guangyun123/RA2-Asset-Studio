@@ -1112,3 +1112,10 @@ h4 { font-size: 12px; margin: 0 0 6px; color: var(--text); font-weight: 600; }
 }
 .csf-pick-row.dir .nm { color: var(--accent); }
 .csf-pick-row .sz { flex: 0 0 auto; font-size: 11px; color: var(--muted); }
+
+/* 类型输入框：只读时压成底色，明确表示「前缀锁住了」 */
+.csf-group-input:read-only {
+  background: var(--panel2);
+  color: var(--muted);
+  cursor: not-allowed;
+}

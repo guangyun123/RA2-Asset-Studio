@@ -10,6 +10,8 @@ import {
   csfApplyBatch,
   csfFromJson,
   csfGet,
+  csfHas,
+  csfIndexOf,
   csfLanguageName,
   csfMerge,
   csfSearch,
@@ -171,6 +173,7 @@ export const csfHandlers = {
         label: String(o.label ?? ''),
         text: o.text === undefined ? undefined : String(o.text),
         delete: o.delete === true,
+        renameFrom: o.renameFrom === undefined || o.renameFrom === null ? undefined : String(o.renameFrom),
       };
     });
     for (const c of changes) {
@@ -178,7 +181,21 @@ export const csfHandlers = {
       if (!c.delete && c.text === undefined) throw new Error(`标签 ${c.label} 既没 text 也没 delete`);
     }
     const csf = parseCsfFile(src);
-    const r = csfApplyBatch(csf, changes);
+    // 先改名（原地换标签），再按新标签覆写文本
+    let renamed = 0;
+    for (const c of changes) {
+      if (!c.renameFrom || c.delete || c.renameFrom === c.label) continue;
+      if (csfHas(csf, c.label)) throw new Error(`标签「${c.label}」已存在，不能改名成它`);
+      const idx = csfIndexOf(csf, c.renameFrom);
+      if (idx >= 0) {
+        csf.entries[idx].label = c.label;
+        renamed++;
+      }
+    }
+    const r = csfApplyBatch(
+      csf,
+      changes.map((c) => ({ label: c.label, text: c.text, delete: c.delete }))
+    );
     const target = optionalString(args, 'outPath') ? outputPath(args.outPath, basename(src)) : src;
     const backup = target === src ? backupFile(src) : null;
     ensureParentFile(target);

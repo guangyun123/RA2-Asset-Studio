@@ -188,6 +188,8 @@ import {
   csfFromJson,
   csfGroupOf,
   csfGroups,
+  csfHas,
+  csfIndexOf,
   csfLanguageName,
   csfMerge,
   csfSet,
@@ -3957,6 +3959,8 @@ const api: Record<string, Handler> = {
         label: String(o.label ?? ''),
         text: o.text === undefined ? undefined : String(o.text),
         delete: o.delete === true,
+        // 改名：把表里的 renameFrom 改成 label（界面在名称被改动时自动带上）
+        renameFrom: o.renameFrom === undefined || o.renameFrom === null ? undefined : String(o.renameFrom),
       };
     });
     for (const c of changes) {
@@ -3964,7 +3968,23 @@ const api: Record<string, Handler> = {
       if (!c.delete && c.text === undefined) throw new Error(`标签 ${c.label} 既没 text 也没 delete`);
     }
     const csf = parseCsfFile(src);
-    const r = csfApplyBatch(csf, changes);
+    // 先处理改名（原地换标签，保持条目位置），再按新标签覆写文本
+    let renamed = 0;
+    for (const c of changes) {
+      if (!c.renameFrom || c.delete || c.renameFrom === c.label) continue;
+      if (csfHas(csf, c.label)) {
+        throw new Error(`标签「${c.label}」已存在，不能改名成它`);
+      }
+      const idx = csfIndexOf(csf, c.renameFrom);
+      if (idx >= 0) {
+        csf.entries[idx].label = c.label;
+        renamed++;
+      }
+    }
+    const r = csfApplyBatch(
+      csf,
+      changes.map((c) => ({ label: c.label, text: c.text, delete: c.delete }))
+    );
     const outPath = ctx.json?.outPath ? normalizeOutputPath(ctx.json.outPath, '.csf') : src;
     let backupPath: string | undefined;
     if (outPath === src && ctx.json?.backup === true) {
@@ -3984,9 +4004,12 @@ const api: Record<string, Handler> = {
       replaced: r.replaced,
       deleted: r.deleted,
       missing: r.missing,
+      renamed,
       entries: csf.entries.length,
       details: r.details,
-      hint: `新增 ${r.created} / 覆写 ${r.replaced} / 删除 ${r.deleted}${r.missing ? ` / 未找到 ${r.missing}` : ''}`,
+      hint: `新增 ${r.created} / 覆写 ${r.replaced} / 删除 ${r.deleted}` +
+        (renamed ? ` / 改名 ${renamed}` : '') +
+        (r.missing ? ` / 未找到 ${r.missing}` : ''),
     });
   },
   /** 整表覆盖写回（entries 为完整列表，顺序即写入顺序） */

@@ -42,6 +42,32 @@
 
   function log(msg, cls) { U.log($('csf-log'), msg, cls); }
 
+  /**
+   * 标签拆成「类型 + 名称」。
+   *
+   * 前缀（VOX: / NAME: …）是分类依据，一旦被顺手删掉，条目就变成了另一个标签，
+   * 游戏里对应的文字也就读不到了。所以界面把前缀锁成只读，只让改后面的名字。
+   */
+  function splitLabel(label) {
+    const s = String(label || '');
+    const i = s.indexOf(':');
+    return i > 0 ? { group: s.slice(0, i), name: s.slice(i + 1) } : { group: '', name: s };
+  }
+
+  function joinLabel(group, name) {
+    const g = String(group || '').replace(/:+$/, '').trim();
+    const n = String(name || '').trim();
+    return g ? g + ':' + n : n;
+  }
+
+  /** 当前编辑区拼出来的完整标签 */
+  function currentLabel() {
+    return joinLabel(
+      $('csf-edit-group') ? $('csf-edit-group').value : '',
+      $('csf-edit-name') ? $('csf-edit-name').value : ''
+    );
+  }
+
   function init() {
     if (T.inited) return;
     T.inited = true;
@@ -68,7 +94,8 @@
     on('csf-path', 'keydown', function (e) { if (e.key === 'Enter') doOpen(); });
     on('csf-keyword', 'keydown', function (e) { if (e.key === 'Enter') doSearch(); });
     on('csf-edit-text', 'input', updateEditInfo);
-    on('csf-edit-label', 'input', updateEditInfo);
+    on('csf-edit-name', 'input', updateEditInfo);
+    on('csf-edit-group', 'input', updateEditInfo);
 
     // 文件选择弹窗
     on('csf-picker-x', 'click', closePicker);
@@ -97,6 +124,13 @@
     const total = T.info ? T.info.entryCount : 0;
     host.appendChild(groupRow('', '全部', total));
     for (const g of T.groups) host.appendChild(groupRow(g.name, g.name, g.count));
+
+    // 编辑区的「类型」输入框用这个 datalist 做候选（新增条目时可换类型）
+    const dl = $('csf-group-list');
+    if (dl) {
+      U.clear(dl);
+      for (const g of T.groups) dl.appendChild(U.h('option', { value: g.name }));
+    }
   }
 
   function groupRow(value, text, count) {
@@ -260,10 +294,13 @@
 
   function select(entry) {
     T.selected = entry.label;
-    if ($('csf-edit-label')) $('csf-edit-label').value = entry.label;
+    const parts = splitLabel(entry.label);
+    if ($('csf-edit-group')) {
+      $('csf-edit-group').value = parts.group;
+      $('csf-edit-group').readOnly = true; // 已有条目的前缀锁住，只能改名字
+    }
+    if ($('csf-edit-name')) $('csf-edit-name').value = parts.name;
     if ($('csf-edit-text')) $('csf-edit-text').value = entry.text;
-    const mode = $('csf-edit-mode');
-    if (mode) mode.textContent = '已选中 ' + entry.label;
     U.qsa('#csf-list .csf-row').forEach(function (r) {
       r.classList.toggle('active', r.dataset.label === entry.label);
     });
@@ -272,20 +309,56 @@
 
   function clearEdit() {
     T.selected = null;
-    if ($('csf-edit-label')) $('csf-edit-label').value = '';
+    if ($('csf-edit-group')) {
+      $('csf-edit-group').value = T.group || '';
+      $('csf-edit-group').readOnly = false; // 新建时允许自己选类型
+    }
+    if ($('csf-edit-name')) $('csf-edit-name').value = '';
     if ($('csf-edit-text')) $('csf-edit-text').value = '';
-    const mode = $('csf-edit-mode');
-    if (mode) mode.textContent = '未选中';
     const info = $('csf-edit-info');
-    if (info) info.textContent = '';
+    if (info) {
+      info.textContent = '';
+      info.style.color = '';
+    }
+    updateEditInfo();
+  }
+
+  /**
+   * 「新建」= 进入新建态：清空名称与文本、解锁类型框、聚焦名称。
+   * 填完点「保存这条」才真正写入（这样不会拿已选中条目的内容去误提交）。
+   */
+  function startNew() {
+    if (!T.path) {
+      U.toast('先打开一个 CSF 文件', 'warn');
+      return;
+    }
+    T.selected = null;
+    if ($('csf-edit-group')) {
+      $('csf-edit-group').readOnly = false;
+      if (!$('csf-edit-group').value) $('csf-edit-group').value = T.group || '';
+    }
+    if ($('csf-edit-name')) $('csf-edit-name').value = '';
+    if ($('csf-edit-text')) $('csf-edit-text').value = '';
+    U.qsa('#csf-list .csf-row').forEach(function (r) { r.classList.remove('active'); });
+    updateEditInfo();
+    if ($('csf-edit-name')) $('csf-edit-name').focus();
   }
 
   function updateEditInfo() {
     const el = $('csf-edit-info');
-    if (!el) return;
-    const label = $('csf-edit-label') ? String($('csf-edit-label').value || '') : '';
+    const label = currentLabel();
     const text = $('csf-edit-text') ? String($('csf-edit-text').value || '') : '';
-    el.textContent = '标签 ' + label.length + ' 字 · 文本 ' + text.length + ' 字';
+    const ok = label.length >= 1 && label.length <= 31 && /^[\x20-\x7e]+$/.test(label);
+    if (el) {
+      el.textContent = '完整标签 ' + (label || '（空）') + ' · 文本 ' + text.length + ' 字' +
+        (ok ? '' : ' · ⚠ 需 1~31 个 ASCII 字符，且名称不能为空');
+      el.style.color = ok ? '' : 'var(--red)';
+    }
+    const mode = $('csf-edit-mode');
+    if (mode) {
+      if (T.selected) mode.textContent = '已选中 ' + T.selected;
+      else mode.textContent = label ? '新条目（点「保存这条」写入）' : '未选中（点「新建」开始）';
+    }
   }
 
   // ------------------------------------------------------------------ 文件选择弹窗
@@ -408,28 +481,34 @@
   }
 
   async function saveSelected() {
-    const label = $('csf-edit-label') ? String($('csf-edit-label').value || '').trim() : '';
+    const label = currentLabel();
     const text = $('csf-edit-text') ? String($('csf-edit-text').value) : '';
-    if (!label) {
-      U.toast('标签不能为空', 'warn');
+    if (!label || !/^[\x20-\x7e]{1,31}$/.test(label)) {
+      U.toast('标签不完整：类型 + 名称拼出来要 1~31 个 ASCII 字符', 'warn');
       return;
     }
+    // 当前页里有没有这条只作参考，真正的「新增/覆写」由后端按全表判定
     const existed = T.entries.some(function (e) { return e.label === label; });
-    await apply([{ label: label, text: text }], existed ? '覆写' : '新增', label);
+    const change = { label: label, text: text };
+    let action;
+    if (T.selected && T.selected !== label) {
+      change.renameFrom = T.selected; // 改了名字 → 按改名提交，不会悄悄多出一条
+      action = '改名';
+    } else if (T.selected) {
+      action = '覆写';
+    } else {
+      action = existed ? '覆写' : '新增';
+    }
+    await apply([change], action, label);
   }
 
-  async function addEntry() {
-    const label = $('csf-edit-label') ? String($('csf-edit-label').value || '').trim() : '';
-    const text = $('csf-edit-text') ? String($('csf-edit-text').value) : '';
-    if (!label) {
-      U.toast('先在「标签」里填一个新标签名（ASCII，如 MY:NEW_TEXT）', 'warn');
-      return;
-    }
-    await apply([{ label: label, text: text }], '新增', label);
+  /** 「新建」按钮：进入新建态（不直接提交） */
+  function addEntry() {
+    startNew();
   }
 
   async function deleteSelected() {
-    const label = $('csf-edit-label') ? String($('csf-edit-label').value || '').trim() : '';
+    const label = currentLabel();
     if (!label) {
       U.toast('先选中要删除的条目', 'warn');
       return;

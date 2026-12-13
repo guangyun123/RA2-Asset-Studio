@@ -455,6 +455,32 @@ export function csfGroups(csf: Csf): Array<{ name: string; count: number }> {
     .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name));
 }
 
+/**
+ * 把标签拆成「类型前缀」与「名称」。
+ *
+ * 界面用这个把前缀显示成只读、只让改后面的名字 —— 前缀是分类依据，
+ * 一旦被顺手删掉（`VOX:ceva047` → `ceva047`），标签就成了新条目，游戏也读不到。
+ *
+ * ```
+ * 'VOX:ceva047' → { group: 'VOX', name: 'ceva047' }
+ * 'MYLABEL'     → { group: '',    name: 'MYLABEL' }
+ * ':bad'        → { group: '',    name: ':bad' }   // 冒号在开头不算分隔
+ * ```
+ */
+export function csfSplitLabel(label: string): { group: string; name: string } {
+  const s = String(label ?? '');
+  const i = s.indexOf(':');
+  if (i > 0) return { group: s.slice(0, i), name: s.slice(i + 1) };
+  return { group: '', name: s };
+}
+
+/** 把「类型前缀 + 名称」拼回标签（前缀末尾多余的冒号会被去掉，两端空白会修剪） */
+export function csfJoinLabel(group: string, name: string): string {
+  const g = String(group ?? '').replace(/:+$/, '').trim();
+  const n = String(name ?? '').trim();
+  return g ? `${g}:${n}` : n;
+}
+
 /** 全部标签名（按文件顺序，含重复） */
 export function csfLabels(csf: Csf): string[] {
   return csf.entries.map((e) => e.label);
