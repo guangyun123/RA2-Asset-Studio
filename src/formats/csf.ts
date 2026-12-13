@@ -431,7 +431,7 @@ export function csfLanguageName(language: number): string {
  * `STT:` / `THEME:` / `TIP:` / `TXT:` …… 这样上万的条目能分块浏览。
  *
  * 规则：取第一个 `:` 前的部分；没有冒号就取第一个 `_` 前的部分；都没有算「其他」。
- * 例：`NAME:MTNK` → `NAME`、`TXT_TEST_UINAME` → `TXT`、`SGS:0` → `SGS`。
+ * 例：`NAME:MTNK` → `NAME`、`TXT_TEST_UINAME` → `TXT`、`ABC:0` → `ABC`。
  */
 export function csfGroupOf(label: string): string {
   const s = String(label || '');
@@ -459,10 +459,10 @@ export function csfGroups(csf: Csf): Array<{ name: string; count: number }> {
  * 把标签拆成「类型前缀」与「名称」。
  *
  * 界面用这个把前缀显示成只读、只让改后面的名字 —— 前缀是分类依据，
- * 一旦被顺手删掉（`VOX:ceva047` → `ceva047`），标签就成了新条目，游戏也读不到。
+ * 一旦被顺手删掉（`GROUP:ITEM` → `ITEM`），标签就成了新条目，游戏也读不到。
  *
  * ```
- * 'VOX:ceva047' → { group: 'VOX', name: 'ceva047' }
+ * 'GROUP:ITEM' → { group: 'GROUP', name: 'ITEM' }
  * 'MYLABEL'     → { group: '',    name: 'MYLABEL' }
  * ':bad'        → { group: '',    name: ':bad' }   // 冒号在开头不算分隔
  * ```
