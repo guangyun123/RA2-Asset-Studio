@@ -117,8 +117,8 @@ node scripts/make-fixtures.js --game "你的游戏目录"
 node scripts/pack-desktop.js
 # 产物: release/RA2-Asset-Studio/
 #   启动桌面版.cmd      ← 双击启动（已清除环境变量，推荐）
-#   红警2素材工坊.lnk   ← 桌面快捷方式
-#   electron.exe        ← 运行时（干净环境可直接双击）
+#   启动说明.txt        ← 第一次用先看这个
+#   electron.exe        ← 运行时（本机若设了 ELECTRON_RUN_AS_NODE=1 请用上面的 cmd）
 ```
 
 便携版约 360MB（含 Electron 运行时），内置测试样本，无需安装 Node.js。
