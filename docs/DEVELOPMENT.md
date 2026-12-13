@@ -63,7 +63,7 @@ node dist/src/cli.js web
 ## 测试
 
 ```powershell
-npm test                          # 单元测试（147 项）
+npm test                          # 单元测试（168 项）
 node scripts/final-acceptance.js  # 端到端（需要服务在跑）
 node scripts/verify-style.js      # 风格取样专项
 node scripts/verify-tmp.js        # TMP 专项
