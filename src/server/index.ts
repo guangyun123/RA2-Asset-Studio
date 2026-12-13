@@ -315,6 +315,14 @@ export interface ServerConfig {
   paletteDirs: string[];
   /** XCC 全局文件名库（global mix database.dat）的路径，可留空自动找 */
   globalDb?: string;
+  /**
+   * 是否把 `.csf` 字符串表也纳入素材扫描。
+   *
+   * 默认 **关**：CSF 是纯文本表（标签 → 文本），不是美术素材，
+   * 混进各面板的素材浏览器只会干扰。需要时在「设置 → 目录」里手动打开。
+   * CSF 面板本身不受这个开关影响 —— 直接填路径照样能打开。
+   */
+  scanCsf?: boolean;
   /** 用户是否已勾选「不再显示使用前说明」（存后端，不依赖 localStorage） */
   noticeDismissed?: boolean;
 }
@@ -501,6 +509,7 @@ export function defaultConfig(): ServerConfig {
       gameDir,
     ].filter(Boolean),
     globalDb: saved.globalDb || '',
+    scanCsf: saved.scanCsf === true,
     noticeDismissed: saved.noticeDismissed === true,
     paletteDirs: [
       join(PROJECT_ROOT, 'VXL', 'vxlse', 'palettes', 'RA2'),
@@ -952,6 +961,7 @@ const api: Record<string, Handler> = {
       sampleDirs: ctx.config.sampleDirs,
       paletteDirs: ctx.config.paletteDirs,
       globalDb: ctx.config.globalDb || '',
+      scanCsf: ctx.config.scanCsf === true,
       noticeDismissed: ctx.config.noticeDismissed === true,
     });
   },
@@ -987,6 +997,11 @@ const api: Record<string, Handler> = {
       saved.noticeDismissed = body.noticeDismissed === true;
       ctx.config.noticeDismissed = saved.noticeDismissed;
     }
+    // CSF 扫描开关：默认关。打开后 /api/scan 才会去收 .csf
+    if (body.scanCsf !== undefined) {
+      saved.scanCsf = body.scanCsf === true;
+      ctx.config.scanCsf = saved.scanCsf;
+    }
     if (Array.isArray(body.sampleDirs)) saved.sampleDirs = body.sampleDirs.map(String);
     if (Array.isArray(body.paletteDirs)) saved.paletteDirs = body.paletteDirs.map(String);
 
@@ -1001,6 +1016,8 @@ const api: Record<string, Handler> = {
         gameDir: ctx.config.gameDir,
         sampleDirs: ctx.config.sampleDirs,
         paletteDirs: ctx.config.paletteDirs,
+        globalDb: ctx.config.globalDb || '',
+        scanCsf: ctx.config.scanCsf === true,
       },
     });
   },
@@ -4385,7 +4402,10 @@ const api: Record<string, Handler> = {
     });
   },
   'POST /api/scan': (ctx) => {
-    const kinds: Record<string, string[]> = { shp: [], vxl: [], hva: [], pal: [], mix: [], vpl: [], csf: [] };
+    const kinds: Record<string, string[]> = { shp: [], vxl: [], hva: [], pal: [], mix: [], vpl: [] };
+    // CSF 默认不扫（纯文本表不算美术素材）；开启后仅用于 CSF 面板的文件浏览
+    const withCsf = ctx.config.scanCsf === true;
+    if (withCsf) kinds.csf = [];
     const seen = new Set<string>();
 
     const collect = (dir: string, depth: number) => {

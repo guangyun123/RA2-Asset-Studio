@@ -42,7 +42,30 @@
     if (T.inited) return;
     T.inited = true;
     bind();
+    updateScanHint();
     log('把 .csf 路径填到上面点「打开」，或者从最下方「选择 CSF 文件」里挑一个。');
+  }
+
+  /**
+   * 底部文件浏览器的说明：CSF 扫描是**可选**的（默认关）。
+   * 关着的时候列表为空，但不影响直接填路径打开。
+   */
+  function updateScanHint() {
+    const hint = $('csf-scan-hint');
+    if (!hint) return;
+    const cfg = (RA2.state && RA2.state.config) || {};
+    hint.innerHTML = cfg.scanCsf === true
+      ? '下方会列出扫描到的 <code>.csf</code>（可在「设置 → 目录 → 扫描 CSF」关掉）。'
+      : 'CSF 扫描默认关闭，所以下方列表是空的。要让它列出游戏目录里的 <code>.csf</code>，' +
+        '请到「设置 → 目录 → 扫描 CSF」打开；也可以直接把完整路径粘到上面的「文件」框里。';
+  }
+
+  /** 面板切到前台时：刷新提示与浏览器（扫描开关可能刚改过） */
+  function onShow() {
+    updateScanHint();
+    if (T.inited && T.browser && typeof T.browser.refreshSamples === 'function') {
+      try { T.browser.refreshSamples(); } catch (_) { /* 忽略 */ }
+    }
   }
 
   function bind() {
@@ -66,8 +89,12 @@
     on('csf-browse', 'click', function () {
       const host = $('csf-browser');
       if (host && host.scrollIntoView) host.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (T.browser && typeof T.browser.refresh === 'function') T.browser.refresh();
-      U.toast('在下方列表里点一个 .csf 文件', 'ok');
+      if (T.browser && typeof T.browser.refreshSamples === 'function') T.browser.refreshSamples();
+      const cfg = (RA2.state && RA2.state.config) || {};
+      U.toast(
+        cfg.scanCsf === true ? '在下方列表里点一个 .csf 文件' : 'CSF 扫描没开，列表是空的：可直接粘路径，或去设置里打开扫描',
+        cfg.scanCsf === true ? 'ok' : 'warn'
+      );
     });
 
     // 嵌入式文件浏览器（与 SHP / VXL / MIX 面板同一套 RA2.FileBrowser）
@@ -258,8 +285,12 @@
         (res.backupPath ? '；原文件备份 → ' + res.backupPath : ''), 'ok');
       U.toast(actionName + '成功', 'ok');
       await refreshAll(keepLabel !== undefined ? keepLabel : T.selected);
-      if (RA2.refreshScan) {
-        try { await RA2.refreshScan(); } catch (_) { /* 忽略 */ }
+      // 保存后刷新一次素材扫描（文件可能变了），并重绘浏览器列表
+      if (RA2.ensureScan) {
+        try {
+          await RA2.ensureScan(true);
+          if (T.browser && typeof T.browser.refreshSamples === 'function') T.browser.refreshSamples();
+        } catch (_) { /* 忽略 */ }
       }
     } catch (e) {
       U.toast(actionName + '失败：' + e.message, 'err');
@@ -365,5 +396,5 @@
   }
 
   RA2.modules = RA2.modules || {};
-  RA2.modules.csf = { init: init, state: T };
+  RA2.modules.csf = { init: init, onShow: onShow, state: T };
 })(window.RA2 = window.RA2 || {});

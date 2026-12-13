@@ -146,6 +146,27 @@
     if (dbInput) dbInput.value = cfg.globalDb || '';
     if (status) status.textContent = cfg.gameDir ? '已设置' : '尚未设置';
 
+    // CSF 扫描开关（默认关）：切换后立即保存并刷新素材扫描
+    const csfBox = document.getElementById('settings-scan-csf');
+    if (csfBox) {
+      csfBox.checked = cfg.scanCsf === true;
+      csfBox.addEventListener('change', async function () {
+        const on = csfBox.checked === true;
+        try {
+          const r = await RA2.api.postJson('/api/config', { scanCsf: on });
+          if (!r.ok) throw new Error(r.error || '保存失败');
+          RA2.state.config = r.config;
+          if (RA2.ensureScan) {
+            try { await RA2.ensureScan(true); } catch (_) { /* 忽略 */ }
+          }
+          U.toast(on ? 'CSF 扫描已开启' : 'CSF 扫描已关闭', 'ok');
+        } catch (e) {
+          U.toast('保存失败：' + e.message, 'err');
+          csfBox.checked = !on;
+        }
+      });
+    }
+
     const pickBtn = document.getElementById('settings-pick-dir');
     if (pickBtn) {
       pickBtn.addEventListener('click', function () {
@@ -163,7 +184,11 @@
         try {
           if (!dir) { U.toast('路径不能为空', 'warn'); return; }
           const dbVal = dbInput ? String(dbInput.value || '').trim() : '';
-          const r = await RA2.api.postJson('/api/config', { gameDir: dir, globalDb: dbVal });
+          const r = await RA2.api.postJson('/api/config', {
+            gameDir: dir,
+            globalDb: dbVal,
+            scanCsf: csfBox ? csfBox.checked === true : false,
+          });
           if (!r.ok) throw new Error(r.error || '保存失败');
           RA2.state.config = r.config;
           if (status) status.textContent = '已保存到 ' + r.path;
@@ -268,6 +293,12 @@
                 <label class="ops-item"><span>全局文件名库</span>
                   <input type="text" id="settings-global-db" class="input" placeholder="留空 = 自动找（XCC 的 global mix database.dat）" />
                 </label>
+                <div class="ops-item"><span>扫描 CSF</span>
+                  <label class="dim" style="display:flex;align-items:center;gap:7px;line-height:26px">
+                    <input type="checkbox" id="settings-scan-csf" />
+                    把游戏目录里的 .csf 也列进素材浏览器（默认关）
+                  </label>
+                </div>
               </div>
               <div class="toolbar">
                 <button class="btn primary" id="settings-pick-dir">浏览…</button>
