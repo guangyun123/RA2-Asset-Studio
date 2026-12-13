@@ -81,7 +81,11 @@
     if (ev.ctrlKey) parts.push('Ctrl');
     if (ev.altKey) parts.push('Alt');
     if (ev.shiftKey) parts.push('Shift');
-    let key = ev.key;
+    // 防御：Electron / IME / 合成的 keydown 事件里 ev.key 可能是 undefined，
+    // 直接读 .length 会抛 "Cannot read properties of undefined (reading 'length')"
+    // （在输入框里用键盘选 datalist 候选就踩到过）
+    let key = typeof ev.key === 'string' ? ev.key : '';
+    if (!key) return '';
     if (key === ' ') key = 'Space';
     else if (key === 'Escape') return 'Escape';
     else if (key === 'Delete' || key === 'Backspace') key = 'Delete';

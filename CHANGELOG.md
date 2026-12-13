@@ -42,9 +42,13 @@
 - `read_csf_info` `csf_list` `csf_get` `csf_set` `csf_apply` `csf_merge` `csf_create` `csf_export_json` `csf_import_json`
 
 ### 修复
-- 并发保存/写盘后偶发「页面脚本错误：Cannot read properties of undefined (reading 'length')」：
-  文件变化事件（SSE）的 `files` 若不是数组会直接读 `.length` 崩掉。已加 `Array.isArray` 防御
-- 全局错误提示现在会附带 `文件:行号`（如 `csf-editor.js:123`），单看一句 "Cannot read properties of undefined" 根本定位不到
+- **「页面脚本错误：Cannot read properties of undefined (reading 'length')」**：在输入框里用
+  **键盘选 datalist 候选**（方向键 + 回车）时必现。根因不在 CSF 面板，而在**全局快捷键系统** ——
+  `settings.js` 的 `eventToCombo()` 拿 `ev.key` 直接读 `.length`，而 Electron / IME / datalist 键盘
+  导航会产生 `key` 为 `undefined` 的 keydown 事件；`document` 上的监听对**每个按键**都跑它，于是必崩。
+  已加 `typeof ev.key === 'string'` 判断
+- 顺带给 SSE 文件变化事件的 `files` 加 `Array.isArray` 防御（同类 `.length` 裸读风险）
+- 全局错误提示现在会附带 `文件:行号`（这次就是靠 `settings.js:88` 精确定位的）
 - 开源包里的 `src/formats/shp.ts` 是旧版，而 `src/server/index.ts` 已引用 `ShpFrame.empty`，导致开源包 `tsc` 报 **TS2339 / TS2352 编译失败**。现已同步（空帧支持 + 帧头 x/y 按 int16 有符号读写）
 
 ### 其他
